@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "microservices-demo"
+version = "0.1.0"
+description = "Una tienda de cuatro microservicios (Django, FastAPI, Flask) que se hablan por HTTP y gRPC con remote_framework."
+requires-python = ">=3.10"
+dependencies = [
+    # El framework, desde la rama más reciente al escribir esto
+    # (ccr-ed2de918-1zlg23, commit a7faee0: tarea 4.2 del plan).
+    "django-remote-framework[django,server,fastapi,sqlalchemy] @ git+https://github.com/joegsuero/django-remote-framework@a7faee00d9f57769aa05df73f1ab1ce1e4c79010",
+    "flask>=3.0",
+    "uvicorn>=0.30",
+    "grpcio>=1.60",
+    "protobuf>=5.26",
+    "requests>=2.31",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "pytest-timeout>=2.1"]
+
+[tool.setuptools]
+packages = []
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "C4"]
+ignore = ["B904"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["comun", "contratos", "grpc_puente", "services", "manual", "tienda"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]
+"contratos/*" = ["UP037", "F821"]   # las acciones se anotan con el nombre del recurso entre comillas
