@@ -4,14 +4,19 @@ Una ejecución, n = 300 por fila (la compra completa, 60), todo en loopback en l
 
 | Operación | Cliente | p50 (ms) | p95 (ms) |
 |:--|:--|--:|--:|
-| get Producto (Django) | a mano (requests) | 2.85 | 4.70 |
-| list 50 Existencias (FastAPI) | a mano (requests) | 3.37 | 5.14 |
-| acción reservar+liberar (FastAPI) | a mano (requests) | 9.04 | 13.44 |
-| get Producto (Django) | framework, http | 2.94 | 3.59 |
-| list 50 Existencias (FastAPI) | framework, http | 3.81 | 5.97 |
-| acción reservar+liberar (FastAPI) | framework, http | 9.70 | 13.96 |
-| get Producto (Django) | framework, grpc | 1.91 | 2.88 |
-| list 50 Existencias (FastAPI) | framework, grpc | 3.15 | 4.08 |
-| acción reservar+liberar (FastAPI) | framework, grpc | 7.28 | 11.45 |
-| compra completa (4 servicios) | malla http | 16.69 | 22.00 |
-| compra completa (4 servicios) | malla grpc | 12.64 | 19.61 |
+| get Producto (Django) | a mano (requests) | 2.96 | 4.07 |
+| list 50 Existencias (FastAPI) | a mano (requests) | 3.33 | 4.54 |
+| acción reservar+liberar (FastAPI) | a mano (requests) | 9.91 | 16.78 |
+| get Producto (Django) | framework, http | 3.31 | 5.67 |
+| list 50 Existencias (FastAPI) | framework, http | 3.96 | 7.30 |
+| acción reservar+liberar (FastAPI) | framework, http | 12.33 | 18.53 |
+| get Producto (Django) | framework, grpc | 2.14 | 4.65 |
+| list 50 Existencias (FastAPI) | framework, grpc | 3.42 | 4.55 |
+| acción reservar+liberar (FastAPI) | framework, grpc | 8.02 | 12.51 |
+| compra completa (4 servicios) | malla http | 23.65 | 28.73 |
+| compra completa (4 servicios) | malla grpc | 18.38 | 25.59 |
+
+La compra completa es ahora un pedido de una línea por el camino de varias
+(consulta `id__in` al catálogo, detalle cobrado en JSON). Comparada el mismo
+día con la demo y el framework anteriores, ver HALLAZGOS.md §0: la máquina
+estaba más lenta que cuando se registraron 16,7 y 12,6 ms.

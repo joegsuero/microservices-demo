@@ -4,13 +4,14 @@
 
 Crear un pedido es un hook de alta (`al_crear`):
 
-1. pedir el producto al catálogo (precio, SKU, si está activo);
-2. reservar las unidades en el inventario (acción `reservar`, con clave de
-   idempotencia);
-3. guardar el pedido; si eso falla, liberar la reserva (compensación, tras el
-   `yield` del hook).
+1. pedir al catálogo los productos de todas las líneas, en una consulta
+   (precio, SKU, si está activo);
+2. reservar cada línea en el inventario (acción `reservar`, con una clave de
+   idempotencia por línea); si una falla, liberar las ya reservadas;
+3. guardar el pedido con su detalle cobrado; si eso falla, liberar todas
+   (compensación, tras el `yield` del hook).
 
-Cancelar (acción `cancelar`, idempotente) libera la reserva.
+Cancelar (acción `cancelar`, idempotente) libera cada línea.
 
 El contrato `Pedidos` se sirve con la puerta WSGI del framework bajo `/api`,
 junto a rutas propias de Flask; y por gRPC con `grpc_server` del framework.
@@ -26,7 +27,6 @@ import sqlalchemy as sa
 from flask import Flask, jsonify
 from remote_framework import configure
 from remote_framework.client import client
-from remote_framework.exceptions import RemoteNotFound
 from remote_framework.handler import InvalidInput
 from remote_framework.serving import signed
 from remote_framework.sqlalchemy_store import SQLAlchemyStore
@@ -66,10 +66,9 @@ pedidos = sa.Table(
     'pedidos', metadata,
     sa.Column('id', sa.Integer, primary_key=True, autoincrement=True),
     sa.Column('cliente', sa.String(80), nullable=False),
-    sa.Column('producto', sa.Integer, nullable=False),
-    sa.Column('cantidad', sa.Integer, nullable=False),
-    sa.Column('sku', sa.String(32), nullable=False),
-    sa.Column('precio_unitario', sa.Numeric(10, 2), nullable=False),
+    # Las líneas, pedidas y cobradas, en JSON con su forma de red (ADR-030).
+    sa.Column('lineas', sa.JSON, nullable=False),
+    sa.Column('detalle', sa.JSON, nullable=False),
     sa.Column('total', sa.Numeric(12, 2), nullable=False),
     sa.Column('estado', sa.String(12), nullable=False),
     sa.Column('motivo_cancelacion', sa.String(200), nullable=False),
@@ -82,41 +81,64 @@ def al_crear(valores):
 
     Lo que antes era un `SQLAlchemyStore` con `create` sobrescrito (H-06), un
     bucle de reintentos ante el 409 del inventario (H-09) y una traducción de
-    cada error remoto a mano (H-18). El contrato ya rechazó una cantidad que no
-    es positiva (H-08), y los errores de catálogo o inventario que no se
-    capturan aquí se responden solos: su 400 campo a campo, 503 si no responde.
+    cada error remoto a mano (H-18). El contrato ya rechazó una línea con
+    cantidad que no es positiva, nombrando cuál (H-08, H-05); los errores de
+    catálogo o inventario que no se capturan aquí se responden solos: su 400
+    campo a campo, 503 si no responde.
     """
-    try:
-        producto = cliente(Catalogo).Producto.get(valores['producto'])
-    except RemoteNotFound:
-        raise InvalidInput({'producto': [f'el producto {valores["producto"]} no existe']})
-    if not producto.activo:
-        raise InvalidInput({'producto': [f'{producto.nombre} está descatalogado']})
+    lineas = valores['lineas']
+    if not lineas:
+        raise InvalidInput({'lineas': ['un pedido tiene al menos una línea']})
+    ids = [linea['producto'] for linea in lineas]
+    repetidos = sorted({i for i in ids if ids.count(i) > 1})
+    if repetidos:
+        raise InvalidInput({'lineas': [f'el producto {i} está en más de una línea'
+                                       for i in repetidos]})
+    productos = {p.id: p for p in cliente(Catalogo).Producto.objects.filter(id__in=ids)}
+    problemas = [f'línea {n}: el producto {i} no existe' if i not in productos else
+                 f'línea {n}: {productos[i].nombre} está descatalogado'
+                 for n, i in enumerate(ids, 1)
+                 if i not in productos or not productos[i].activo]
+    if problemas:
+        raise InvalidInput({'lineas': problemas})
 
-    # Una clave por alta: si la respuesta de la reserva se pierde, el cliente
-    # la reintenta y el inventario contesta la misma reserva sin repetirla
-    # (H-11, ADR-028 del framework).
+    # Una clave por alta y línea: si la respuesta de una reserva se pierde, el
+    # cliente la reintenta y el inventario contesta la misma reserva sin
+    # repetirla (H-11, ADR-028 del framework).
     clave = f'pedido-{uuid.uuid4().hex}'
-    cliente(Inventario).Existencia.reservar(producto.sku, cantidad=valores['cantidad'],
-                                            idempotency_key=clave)
+    detalle = [{'producto': linea['producto'], 'sku': productos[linea['producto']].sku,
+                'cantidad': linea['cantidad'],
+                'precio_unitario': productos[linea['producto']].precio,
+                'subtotal': productos[linea['producto']].precio * linea['cantidad']}
+               for linea in lineas]
+    reservadas = []
     try:
-        yield dict(valores, sku=producto.sku, precio_unitario=producto.precio,
-                   total=producto.precio * valores['cantidad'],
+        for renglon in detalle:
+            cliente(Inventario).Existencia.reservar(
+                renglon['sku'], cantidad=renglon['cantidad'],
+                idempotency_key=f'{clave}-{renglon["sku"]}')
+            reservadas.append(renglon)
+        yield dict(valores, detalle=detalle, total=sum(r['subtotal'] for r in detalle),
                    creado=datetime.now(timezone.utc))
     except Exception:
-        # No se guardó el pedido: la reserva se devuelve (compensación).
-        logger.exception('No se guardó el pedido; se libera la reserva')
-        cliente(Inventario).Existencia.liberar(producto.sku, cantidad=valores['cantidad'],
-                                               idempotency_key=f'{clave}-liberar')
+        # Sin pedido, ninguna reserva se queda: se devuelven las hechas
+        # (compensación), y el error sigue su camino hasta quien compró.
+        logger.info('Pedido no creado; se liberan %d línea(s) reservadas', len(reservadas))
+        _liberar(reservadas, f'{clave}-liberar')
         raise
+
+
+def _liberar(renglones, clave):
+    for renglon in renglones:
+        cliente(Inventario).Existencia.liberar(renglon['sku'], cantidad=renglon['cantidad'],
+                                               idempotency_key=f'{clave}-{renglon["sku"]}')
 
 
 def cancelar(registro, motivo=''):
     if registro['estado'] == 'cancelado':
         return None         # idempotente: cancelar dos veces no libera dos veces
-    # Una clave por pedido: dos cancelaciones a la vez liberan una sola vez.
-    cliente(Inventario).Existencia.liberar(registro['sku'], cantidad=registro['cantidad'],
-                                           idempotency_key=f'cancelar-{registro["id"]}')
+    # Una clave por pedido y línea: dos cancelaciones a la vez liberan una vez.
+    _liberar(registro['detalle'], f'cancelar-{registro["id"]}')
     return {'estado': 'cancelado', 'motivo_cancelacion': motivo[:200]}
 
 

@@ -13,9 +13,9 @@ fue de cada hallazgo.
 
 ## 0. Estado (2026-12-09)
 
-El framework corrigió casi todo en la rama `claude/hallazgos-microservicios`
-(commits `04e89c3` a `a427184`), y esta demo se rehízo encima: fijada a
-`a427184` en `pyproject.toml`. Lo que antes era una prueba que fijaba el fallo
+El framework corrigió todos los hallazgos en la rama
+`claude/hallazgos-microservicios` (commits `04e89c3` a `ed6071b`), y esta demo
+se rehízo encima: fijada a `ed6071b` en `pyproject.toml`. Lo que antes era una prueba que fijaba el fallo
 (`tests/test_hallazgos_framework.py`) es ahora
 `tests/test_hallazgos_corregidos.py`, que fija la corrección.
 
@@ -29,8 +29,8 @@ El framework corrigió casi todo en la rama `claude/hallazgos-microservicios`
 | H-11 · `Idempotency-Key` no honrada | **Corregido** | Toda puerta corre una vez cada escritura con clave (ADR-028); el cliente acepta `idempotency_key=`. Pedidos reserva y cancela con clave |
 | H-01 · configurar fuera de Django | **Corregido** | `remote_framework.configure()`, que rechaza un nombre mal escrito. `comun/ajustes.py`, borrado |
 | H-02 · transporte por servicio | **Corregido** | La `url` elige: `grpc://` o `http(s)://`, o la clave `transport`. La lógica de `comun/conexion.py` sobra; queda una utilidad de pruebas de 9 líneas |
-| H-04 · `RemoteModel` a mano | **Pendiente** | `RemoteModel(contract=...)` es la tarea 2.6 del plan. Además, al ser solo HTTP, el `RemoteModel` necesita su propia sección de `REMOTE_SERVICES` cuando los demás clientes van por gRPC (`inventario_orm`) |
-| H-05 · estructuras anidadas (`Message`) | **Pendiente** | Un pedido sigue siendo de un producto |
+| H-04 · `RemoteModel` a mano | **Corregido** | `class Existencia(RemoteModel, contract=Inventario.Existencia)` (ADR-031): campos, clave y URL del contrato; el transporte de su servicio, gRPC incluido; filtros, escrituras y parámetros comprobados antes de enviar; acciones como métodos. La sección `inventario_orm` y la copia campo a campo, borradas. Escrito a mano, `primary_key=True` da un error que dice «usa `pk_field`» |
+| H-05 · estructuras anidadas (`Message`) | **Corregido** | `class Linea(Message)` (ADR-030). Un pedido tiene `lineas: list[Linea]` y un `detalle: list[Renglon]` de solo lectura con lo cobrado; el cliente dice qué línea falla (`element 1: cantidad: ...`) sin enviar. Ya no se filtran pedidos por producto: un mensaje no se filtra por dentro |
 | H-07 · firma en FastAPI | **Corregido** | `remote_framework.fastapi.signed()`. `comun/firma_fastapi.py`, borrado |
 | H-08 · «mayor que cero» | **Corregido** | `Field(ge=, gt=, le=, lt=, min_length=, pattern=)`, también en parámetros (`Annotated[int, Field(ge=1)]`), comprobado por servidor, respuesta y cliente antes de enviar, y exportado a OpenAPI (ADR-027) |
 | H-16 · `search` desde el cliente | **Corregido** | `.search('martillo')`; el escaparate lo usa |
@@ -50,21 +50,49 @@ construir el backend, diciendo «usa `grpcs://`»); y DRF acotaba la clave de
 idempotencia por un usuario que detrás del middleware de firma no existe
 (ahora por el key id que firmó).
 
+**Con H-04 y H-05**, una cosa más salió al rehacer la demo, ya corregida en
+`ed6071b`: por gRPC, el `RemoteModel` del contrato no encontraba el lock de
+protobuf que está junto al contrato (le pasaba al backend la descripción del
+servicio, no la clase que sabe en qué módulo vive). Las pruebas del framework
+daban el lock en los ajustes y no lo vieron; la prueba de extremo a extremo
+del informe de Django, sí.
+
+El cambio de pedidos rompe el contrato `pedidos v1` (quita `producto`,
+`cantidad`, `sku` y `precio_unitario`): `remote contract diff` lo marcaría
+como incompatible. Aquí no hay consumidores desplegados y se queda en `v1`;
+en un sistema real sería `v2`. El lock conservó los números y reservó los de
+los campos quitados, así que un cliente viejo por gRPC no leería datos
+cruzados.
+
 **El código de la demo, antes y después** (líneas lógicas, `bench/lineas.py`):
 
-| Pieza | a7faee0 | a427184 |
-|:--|--:|--:|
-| Inventario (FastAPI + SQLAlchemy, HTTP + gRPC) | 79 | 58 |
-| Pedidos (Flask + SQLAlchemy, HTTP + gRPC) | 99 | 76 |
-| BFF tienda (FastAPI async) | 102 | 75 |
-| Catálogo (Django, HTTP + gRPC) | 110 | 111 |
-| Pegamento que faltaba en el framework (`comun/`) | 40 | 0 |
-| Prototipo gRPC (`grpc_puente/`) | 586 | 0 |
+| Pieza | a7faee0 | a427184 | ed6071b |
+|:--|--:|--:|--:|
+| Inventario (FastAPI + SQLAlchemy, HTTP + gRPC) | 79 | 58 | 58 |
+| Pedidos (Flask + SQLAlchemy, HTTP + gRPC) | 99 | 76 | 87 |
+| BFF tienda (FastAPI async) | 102 | 75 | 79 |
+| Catálogo (Django, HTTP + gRPC) | 110 | 111 | 104 |
+| Pegamento que faltaba en el framework (`comun/`) | 40 | 0 | 0 |
+| Prototipo gRPC (`grpc_puente/`) | 586 | 0 | 0 |
 
-**Latencia**: dentro del ruido de una máquina compartida. Dos ejecuciones
-seguidas de la compra completa por HTTP dieron 19,6 y 16,7 ms de p50 (antes,
-15,2); por gRPC, 12,9 y 12,6 (antes, 11,8). La de `bench/RESULTADOS.md` es la
-segunda.
+Pedidos y el BFF crecen porque hacen más: pedidos de varias líneas, con
+compensación por línea y errores por línea. El catálogo baja aunque su
+`RemoteModel` ahora habla también gRPC.
+
+**Latencia**: la máquina compartida estaba más lenta que el día anterior, así
+que se midió todo el mismo día. Compra completa, p50:
+
+| | HTTP | gRPC |
+|:--|--:|--:|
+| Demo y framework anteriores (`c66c622` sobre `a427184`), hoy | 25,2 | 20,2 |
+| Demo anterior sobre el framework nuevo, hoy | 21,4 | 18,1 |
+| Esta demo (varias líneas) sobre `ed6071b`, dos ejecuciones | 23,5 / 23,7 | 16,2 / 18,4 |
+| Registrado el día anterior (`bench/RESULTADOS.md` de entonces) | 16,7 | 12,6 |
+
+Ni los mensajes ni el modelo del contrato la empeoran: la diferencia con el
+día anterior es la máquina. La consulta de productos por `id__in` que
+sustituye al `get` cuesta unos 0,6 ms más (3,94 frente a 3,35 ms medido
+aparte). `bench/RESULTADOS.md` es la segunda ejecución.
 
 ---
 

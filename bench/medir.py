@@ -86,7 +86,7 @@ def compra_completa(n):
             actual[:] = [next(producto), 0]
         actual[1] += 1
         r = sesion.post('http://127.0.0.1:8000/comprar', timeout=10,
-                        json={'cliente': 'bench', 'producto': actual[0], 'cantidad': 1})
+                        json={'cliente': 'bench', 'lineas': [{'producto': actual[0]}]})
         assert r.status_code == 201, r.text
     return medir(una, n, calentamiento=5)
 

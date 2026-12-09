@@ -62,8 +62,26 @@ def test_h20_una_referencia_a_otro_servicio_se_declara():
     from remote_framework import contract_of
 
     from contratos import Pedidos
-    producto = contract_of(Pedidos).resource('Pedido').field('producto')
+    producto = contract_of(Pedidos).message('Linea').field('producto')
     assert (producto.ref, producto.ref_service) == ('catalogo.Producto', 'catalogo')
+
+
+def test_h05_un_pedido_tiene_lineas_y_el_cliente_dice_cual_falla():
+    from datetime import datetime, timezone
+
+    from contratos import Pedidos
+    from contratos.pedidos import Linea
+    generado = {'detalle': lambda valores: [], 'total': lambda valores: Decimal(0),
+                'creado': lambda valores: datetime.now(timezone.utc)}
+    with fake(Pedidos, generate={'Pedido': generado},
+              actions={'Pedido': {'cancelar': lambda registro, motivo='': None}}) as f:
+        pedidos = f.client().Pedido
+        with pytest.raises(RemoteValidationError) as error:
+            pedidos.create(cliente='ana', lineas=[Linea(producto=1, cantidad=2),
+                                                  Linea(producto=2, cantidad=0)])
+        assert error.value.status_code is None and f.calls == []
+        assert error.value.error_dict['lineas'] == [
+            'element 1: cantidad: less than its minimum of 1 (ge)']
 
 
 def test_h08_lo_que_el_contrato_descarta_no_sale():

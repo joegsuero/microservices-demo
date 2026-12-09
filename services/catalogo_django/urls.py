@@ -28,12 +28,15 @@ def stock_bajo(request):
 
 
 def stock_bajo_orm(request):
-    """Lo mismo, con el `RemoteModel` de Django escrito a mano. Solo HTTP (H-04)."""
+    """Lo mismo, con el `RemoteModel` de Django declarado desde el contrato:
+    por el mismo transporte que el cliente generado (H-04)."""
     umbral = int(request.GET.get('umbral', 5))
     productos = {p.sku: p for p in Producto.objects.filter(activo=True)}
     bajos = [e for e in Existencia.objects.filter(sku__in=list(productos))
              if e.cantidad - e.reservada < umbral]
-    return JsonResponse({'transporte': 'http (RemoteModel)', 'productos': [
+    backend = type(Existencia.objects.get_backend()).__name__
+    return JsonResponse({'transporte': topologia.transporte('inventario'),
+                         'backend': backend, 'productos': [
         {'sku': e.sku, 'nombre': productos[e.sku].nombre, 'disponible': e.cantidad - e.reservada}
         for e in bajos]})
 

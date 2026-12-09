@@ -14,7 +14,8 @@ class Catalogo:
 
     class Producto(Resource, operations=['list', 'get', 'create', 'update'],
                    page_size=20, max_page_size=200):
-        id: int = Field(pk=True)
+        # `in`: pedidos pide los productos de todas sus líneas en una consulta.
+        id: int = Field(pk=True, filterable=['in'])
         sku: str = Field(max_length=32, pattern=r'^[A-Z]{4}-[0-9]{2}$', filterable=True)
         nombre: str = Field(max_length=120, filterable=['icontains'], searchable=True,
                             orderable=True)

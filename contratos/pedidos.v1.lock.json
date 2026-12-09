@@ -13,6 +13,10 @@
     "GetPedidoRequest": {
       "pk": 1
     },
+    "Linea": {
+      "cantidad": 2,
+      "producto": 1
+    },
     "ListPedidoRequest": {
       "cliente": 1,
       "cliente__in": 2,
@@ -22,38 +26,55 @@
       "exclude__cliente__in": 4,
       "exclude__estado": 11,
       "exclude__estado__in": 12,
-      "exclude__producto": 7,
-      "exclude__producto__in": 8,
       "limit": 13,
       "offset": 14,
-      "ordering": 15,
-      "producto": 5,
-      "producto__in": 6
+      "ordering": 15
     },
     "Pedido": {
-      "cantidad": 4,
       "cliente": 2,
       "creado": 10,
+      "detalle": 12,
       "estado": 8,
       "id": 1,
+      "lineas": 11,
       "motivo_cancelacion": 9,
-      "precio_unitario": 6,
-      "producto": 3,
-      "sku": 5,
       "total": 7
     },
     "PedidoInput": {
-      "cantidad": 4,
       "cliente": 2,
       "id": 1,
-      "producto": 3
+      "lineas": 5
     },
     "PedidoPage": {
       "count": 1,
       "results": 2
+    },
+    "Renglon": {
+      "cantidad": 3,
+      "precio_unitario": 4,
+      "producto": 1,
+      "sku": 2,
+      "subtotal": 5
     }
   },
-  "reserved": {},
+  "reserved": {
+    "ListPedidoRequest": [
+      5,
+      6,
+      7,
+      8
+    ],
+    "Pedido": [
+      3,
+      4,
+      5,
+      6
+    ],
+    "PedidoInput": [
+      3,
+      4
+    ]
+  },
   "service": "pedidos",
   "version": "v1"
 }

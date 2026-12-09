@@ -21,6 +21,7 @@ from remote_framework.fastapi import install_error_handlers
 
 from comun import topologia
 from contratos import Catalogo, Inventario, Pedidos
+from contratos.pedidos import Linea
 
 configure(REMOTE_MODEL_SECURITY_PROFILE=topologia.perfil(),
           REMOTE_MODEL_DEADLINE=8,
@@ -94,22 +95,32 @@ async def pedidos_de(cliente: str = Query(...)):
 
 
 def _pedido(p):
-    return {'id': p.id, 'cliente': p.cliente, 'producto': p.producto, 'sku': p.sku,
-            'cantidad': p.cantidad, 'total': str(p.total), 'estado': p.estado,
-            'creado': p.creado.isoformat()}
+    # `p.detalle` son instancias de `Renglon`, el mensaje del contrato (H-05).
+    return {'id': p.id, 'cliente': p.cliente, 'total': str(p.total), 'estado': p.estado,
+            'creado': p.creado.isoformat(),
+            'lineas': [{'producto': r.producto, 'sku': r.sku, 'cantidad': r.cantidad,
+                        'precio_unitario': str(r.precio_unitario),
+                        'subtotal': str(r.subtotal)} for r in p.detalle]}
 
 
 # --- escrituras -----------------------------------------------------------------------
 
-class Compra(BaseModel):
-    cliente: str = Field(max_length=80)
+class LineaCompra(BaseModel):
     producto: int
     cantidad: int = 1
 
 
+class Compra(BaseModel):
+    cliente: str = Field(max_length=80)
+    lineas: list[LineaCompra]
+
+
 @app.post('/comprar', status_code=201)
 async def comprar(compra: Compra):
-    return _pedido(await C['pedidos'].Pedido.acreate(**compra.model_dump()))
+    # Las líneas van como `Linea` del contrato: el cliente generado las juzga
+    # antes de enviar y nombra la que falla (H-05).
+    lineas = [Linea(**linea.model_dump()) for linea in compra.lineas]
+    return _pedido(await C['pedidos'].Pedido.acreate(cliente=compra.cliente, lineas=lineas))
 
 
 class Cancelacion(BaseModel):

@@ -4,16 +4,18 @@
 desde ellas con `serve()`, que comprueba al arrancar que no contradicen al
 contrato (tipos, nulos, longitudes).
 
-`Existencia` es un `RemoteModel` escrito a mano. El framework todavía no sabe
-generarlo del contrato (`RemoteModel(contract=...)` sigue pendiente), así que
-aquí se repite la declaración de `contratos.inventario` campo a campo, y nada
-avisa si las dos se separan; y solo habla HTTP, así que tiene su propia
-sección de `REMOTE_SERVICES`. HALLAZGOS.md, H-04. El cliente generado
-(`client(Inventario)`, en `urls.py`) no tiene ninguno de los dos problemas.
+`Existencia` es un `RemoteModel` declarado desde el contrato del inventario
+(H-04, ADR-031 del framework): sus campos, su clave (`sku`), su URL y su
+servicio salen de `contratos.inventario`, y usa el transporte de la sección
+`inventario` de `REMOTE_SERVICES`, gRPC incluido. Lo que el contrato no
+declara (un filtro, un valor fuera de rango) se rechaza antes de enviar, y sus
+acciones son métodos: `existencia.reservar(cantidad=2)`.
 """
 
 from django.db import models
 from remote_framework.models import RemoteModel
+
+from contratos import Inventario
 
 
 class Categoria(models.Model):
@@ -35,18 +37,6 @@ class Producto(models.Model):
         ordering = ['id']
 
 
-class Existencia(RemoteModel):
-    # No `primary_key=True`: la clave de Django de un RemoteModel es su
-    # `remote_id`, y la clave remota se nombra con `pk_field` (H-04).
-    sku = models.CharField(max_length=32)
-    cantidad = models.IntegerField()
-    reservada = models.IntegerField()
-    almacen = models.CharField(max_length=10)
-    actualizado = models.DateTimeField(null=True)
-
-    pk_field = 'sku'
-    remote_service = 'inventario_orm'      # su sección es siempre HTTP
-    remote_endpoint = 'v1/existencias/'
-
+class Existencia(RemoteModel, contract=Inventario.Existencia):
     class Meta:
-        managed = False
+        verbose_name_plural = 'existencias'
