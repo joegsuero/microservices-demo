@@ -5,11 +5,66 @@ Probado contra la rama más reciente del framework al 2026-12-08:
 del plan). Su propia suite pasa entera en este entorno (2086 pruebas, Python
 3.13, **Django 6.1.4**).
 
-Cada hallazgo dice qué pasa, cómo se comprobó y qué se propone. Los que
-se pueden fijar en código tienen una prueba en
-`tests/test_hallazgos_framework.py` o `tests/test_carrera.py` que **fija el
-comportamiento actual**: cuando el framework lo corrija, esa prueba fallará, y
-eso avisa de que hay que quitar el rodeo de la demo.
+Cada hallazgo dice qué pasa, cómo se comprobó y qué se propone. Las
+secciones 1 a 6 son el informe tal como se escribió; la sección 0 dice qué
+fue de cada hallazgo.
+
+---
+
+## 0. Estado (2026-12-09)
+
+El framework corrigió casi todo en la rama `claude/hallazgos-microservicios`
+(commits `04e89c3` a `a427184`), y esta demo se rehízo encima: fijada a
+`a427184` en `pyproject.toml`. Lo que antes era una prueba que fijaba el fallo
+(`tests/test_hallazgos_framework.py`) es ahora
+`tests/test_hallazgos_corregidos.py`, que fija la corrección.
+
+| Hallazgo | Estado | Dónde |
+|:--|:--|:--|
+| H-09 · acciones no atómicas | **Corregido** | Escritura condicional `update(pk, cambios, expected=)` y reintento de la acción (ADR-024). `StoreConCondicion` y el bucle de 409 de pedidos, borrados. `tests/test_carrera.py`: 30 reservas a la vez, exactamente 10 confirmadas con el `SQLAlchemyStore` tal cual; un store sin `expected` no arranca |
+| H-10 · acciones/`update` síncronos en el cliente async | **Corregido** | `aact`, `aupdate`, `adelete`, `a<acción>()`; un backend async rechaza la llamada síncrona (`AsyncOnly`). El BFF ya no usa un cliente síncrono en un hilo |
+| H-21 · la firma no era identidad bajo `internal` | **Corregido** | |
+| H-03 / H-12 · cliente y pipeline asumían REST | **Corregido** | gRPC en el framework (ADR-025): `GrpcBackend` sobre la misma política, `grpc_server`, lock de protobuf versionado. `grpc_puente/` (586 líneas lógicas), borrado |
+| H-06 · lógica de negocio del alta | **Corregido** | Hooks de escritura con compensación (ADR-026). `PedidoStore`, borrado: es el hook `al_crear` |
+| H-11 · `Idempotency-Key` no honrada | **Corregido** | Toda puerta corre una vez cada escritura con clave (ADR-028); el cliente acepta `idempotency_key=`. Pedidos reserva y cancela con clave |
+| H-01 · configurar fuera de Django | **Corregido** | `remote_framework.configure()`, que rechaza un nombre mal escrito. `comun/ajustes.py`, borrado |
+| H-02 · transporte por servicio | **Corregido** | La `url` elige: `grpc://` o `http(s)://`, o la clave `transport`. La lógica de `comun/conexion.py` sobra; queda una utilidad de pruebas de 9 líneas |
+| H-04 · `RemoteModel` a mano | **Pendiente** | `RemoteModel(contract=...)` es la tarea 2.6 del plan. Además, al ser solo HTTP, el `RemoteModel` necesita su propia sección de `REMOTE_SERVICES` cuando los demás clientes van por gRPC (`inventario_orm`) |
+| H-05 · estructuras anidadas (`Message`) | **Pendiente** | Un pedido sigue siendo de un producto |
+| H-07 · firma en FastAPI | **Corregido** | `remote_framework.fastapi.signed()`. `comun/firma_fastapi.py`, borrado |
+| H-08 · «mayor que cero» | **Corregido** | `Field(ge=, gt=, le=, lt=, min_length=, pattern=)`, también en parámetros (`Annotated[int, Field(ge=1)]`), comprobado por servidor, respuesta y cliente antes de enviar, y exportado a OpenAPI (ADR-027) |
+| H-16 · `search` desde el cliente | **Corregido** | `.search('martillo')`; el escaparate lo usa |
+| H-18 · propagar errores | **Corregido** | Un hook o una acción responden solos el fallo de otro servicio; `install_error_handlers()` en las rutas propias de FastAPI. El `_error()` del BFF, borrado |
+| H-19 · salud | **Corregido** | `/_health` en toda puerta HTTP, `grpc.health.v1` en gRPC, `ping()`/`aping()` en el cliente. El `/salud` del BFF los usa |
+| H-20 · referencia a otro servicio | **Corregido** | `Field(ref='catalogo.Producto')` (ADR-029) |
+| H-24 · valor inicial de un campo de solo lectura | **Corregido** | `Field(read_only=True, initial=0)` (ADR-027); también `estado` y `motivo_cancelacion` del pedido |
+| H-17 · `__in` con una coma | **Corregido** | Parámetros repetidos para un servidor del contrato |
+| H-22 · Django 6 | **Corregido** | 6.0 y 6.1 en CI y clasificadores |
+| H-23 · documentación desfasada | **Corregido** | |
+| H-13 / H-14 / H-15 (gRPC) | **Corregido** | Con ADR-025 |
+
+**Dos cosas nuevas** salieron al rehacer la demo, y ya están corregidas en
+`a427184`: un `grpc://` en claro bajo el perfil `public` se rechazaba en la
+primera llamada y hablando de una URL `http` que nadie escribió (ahora al
+construir el backend, diciendo «usa `grpcs://`»); y DRF acotaba la clave de
+idempotencia por un usuario que detrás del middleware de firma no existe
+(ahora por el key id que firmó).
+
+**El código de la demo, antes y después** (líneas lógicas, `bench/lineas.py`):
+
+| Pieza | a7faee0 | a427184 |
+|:--|--:|--:|
+| Inventario (FastAPI + SQLAlchemy, HTTP + gRPC) | 79 | 58 |
+| Pedidos (Flask + SQLAlchemy, HTTP + gRPC) | 99 | 76 |
+| BFF tienda (FastAPI async) | 102 | 75 |
+| Catálogo (Django, HTTP + gRPC) | 110 | 111 |
+| Pegamento que faltaba en el framework (`comun/`) | 40 | 0 |
+| Prototipo gRPC (`grpc_puente/`) | 586 | 0 |
+
+**Latencia**: dentro del ruido de una máquina compartida. Dos ejecuciones
+seguidas de la compra completa por HTTP dieron 19,6 y 16,7 ms de p50 (antes,
+15,2); por gRPC, 12,9 y 12,6 (antes, 11,8). La de `bench/RESULTADOS.md` es la
+segunda.
 
 ---
 
@@ -26,7 +81,7 @@ hacerlo a mano.** Lo que lo demuestra:
 | Cortacircuitos, deadline propagado, traza, contexto | no | sí, sin código |
 | SSRF + IP fijada, mTLS/SPIFFE, rotación de secretos | no | sí, sin código |
 | Fake para las pruebas | no (mocks de HTTP) | `fake(Contrato)`: el servidor real en memoria |
-| Pasar de HTTP a gRPC | reescribir el cliente | cambiar `TIENDA_TRANSPORTE` |
+| Pasar de HTTP a gRPC | reescribir el cliente | cambiar la `url` (`grpc://`) |
 | Sobrecoste por llamada HTTP (p50, loopback) | — | +0,3 a +0,6 ms |
 
 Líneas lógicas, sin comentarios ni docstrings (`python bench/lineas.py`).

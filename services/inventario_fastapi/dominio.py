@@ -1,12 +1,24 @@
-"""El dominio del inventario: la tabla, el store y las acciones. Sin efectos al importar."""
+"""El dominio del inventario: la tabla y las acciones. Sin efectos al importar.
+
+Lo que ya no está aquí, porque lo hace el framework:
+
+- **`StoreConCondicion`**. Una acción lee, decide y escribe; dos reservas a la
+  vez leían la misma `reservada` y vendían de más (H-09). El `ResourceHandler`
+  escribe ahora con `update(pk, cambios, expected=<lo leído>)` y repite la
+  acción si el registro cambió entre medias (ADR-024): `SQLAlchemyStore` tal
+  cual basta.
+- **«tiene que ser mayor que cero»**. Lo dice el contrato
+  (`Annotated[int, Field(ge=1)]`) y lo comprueban el servidor y el cliente
+  antes de enviar (H-08).
+- **`server_default='0'` como única fuente del 0 inicial**. Lo dice el contrato,
+  `Field(read_only=True, initial=0)` (H-24); la columna lo conserva para quien
+  escriba en la tabla por su cuenta.
+"""
 
 from datetime import datetime, timezone
 
 import sqlalchemy as sa
-from remote_framework.handler import HandlerError, InvalidInput
-from remote_framework.sqlalchemy_store import SQLAlchemyStore
-
-# --- el almacenamiento ---------------------------------------------------------
+from remote_framework.handler import InvalidInput
 
 metadata = sa.MetaData()
 existencias = sa.Table(
@@ -19,59 +31,20 @@ existencias = sa.Table(
 )
 
 
-class Conflicto(HandlerError):
-    status = 409
-
-
-class StoreConCondicion(SQLAlchemyStore):
-    """Un `SQLAlchemyStore` cuyo `update` puede ser condicional.
-
-    Una acción del framework lee el registro, decide y devuelve los cambios;
-    el handler los escribe después, sin transacción ni condición. Dos
-    reservas a la vez leen la misma `reservada` y la segunda pisa a la
-    primera: se vende más de lo que hay (HALLAZGOS.md, H-09). Aquí la acción
-    devuelve además `_si`, los valores que leyó, y el UPDATE solo se aplica si
-    siguen siendo esos; si no, 409 y el llamante reintenta.
-    """
-
-    def update(self, pk, values):
-        values = dict(values)
-        esperado = values.pop('_si', None)
-        if esperado is None:
-            return super().update(pk, values)
-        condiciones = [self._pk == pk] + [self.table.c[k] == v for k, v in esperado.items()]
-        with self.engine.begin() as conexion:
-            resultado = conexion.execute(
-                sa.update(self.table).where(*condiciones).values(**self._in(values)))
-        if resultado.rowcount == 0:
-            if self.get(pk) is None:
-                return None
-            raise Conflicto('la existencia cambió mientras se reservaba; reintenta')
-        return self.get(pk)
-
-
-# --- las acciones ------------------------------------------------------------------
-
 def _ahora():
     return datetime.now(timezone.utc)
 
 
 def reservar(registro, cantidad):
-    if cantidad <= 0:
-        raise InvalidInput({'cantidad': ['tiene que ser mayor que cero']})
     disponible = registro['cantidad'] - registro['reservada']
     if cantidad > disponible:
         raise InvalidInput({'cantidad': [f'solo hay {disponible} disponibles de '
                                          f'{registro["sku"]}']})
-    return {'reservada': registro['reservada'] + cantidad, 'actualizado': _ahora(),
-            '_si': {'reservada': registro['reservada']}}
+    return {'reservada': registro['reservada'] + cantidad, 'actualizado': _ahora()}
 
 
 def liberar(registro, cantidad):
-    if cantidad <= 0:
-        raise InvalidInput({'cantidad': ['tiene que ser mayor que cero']})
-    return {'reservada': max(0, registro['reservada'] - cantidad), 'actualizado': _ahora(),
-            '_si': {'reservada': registro['reservada']}}
+    return {'reservada': max(0, registro['reservada'] - cantidad), 'actualizado': _ahora()}
 
 
 ACCIONES = {'Existencia': {'reservar': reservar, 'liberar': liberar}}

@@ -6,13 +6,14 @@ import pytest
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
 
+from remote_framework import configure  # noqa: E402
+
 from comun import topologia  # noqa: E402
-from comun.ajustes import configurar  # noqa: E402
 
 # Este proceso hace de "tienda" cuando llama directo a un servicio.
-configurar(REMOTE_MODEL_SECURITY_PROFILE='dev',
-           REMOTE_SERVICES=topologia.servicios_remotos(
-               'tienda', ['catalogo', 'inventario', 'pedidos']))
+configure(REMOTE_MODEL_SECURITY_PROFILE='dev',
+          REMOTE_SERVICES=topologia.servicios_remotos(
+              'tienda', ['catalogo', 'inventario', 'pedidos']))
 
 
 @pytest.fixture(scope='session', params=['http', 'grpc'])

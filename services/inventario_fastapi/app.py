@@ -3,9 +3,9 @@
     python -m services.inventario_fastapi.app
 
 - HTTP: `contract_router` del framework bajo `/api`, autenticado con la firma
-  HMAC (dependencia `comun.firma_fastapi`).
-- gRPC: la puerta del prototipo (`grpc_puente`), sobre el mismo store y las
-  mismas acciones, arrancada en el `lifespan`.
+  HMAC (`remote_framework.fastapi.signed`).
+- gRPC: `grpc_server` del framework, sobre el mismo store, las mismas acciones
+  y el lock de protobuf que está junto al contrato; arrancado en el `lifespan`.
 """
 
 import os
@@ -13,20 +13,20 @@ from contextlib import asynccontextmanager
 
 import sqlalchemy as sa
 from fastapi import Depends, FastAPI
-from remote_framework.fastapi import contract_router
-from remote_framework.serving import signed
+from remote_framework import configure
+from remote_framework.fastapi import contract_router, signed
+from remote_framework.serving import signed as signed_door
+from remote_framework.sqlalchemy_store import SQLAlchemyStore
 
 from comun import semilla, topologia
-from comun.ajustes import configurar
-from comun.firma_fastapi import firma_requerida
 from contratos import Inventario
 
-from .dominio import ACCIONES, StoreConCondicion, existencias, metadata
+from .dominio import ACCIONES, existencias, metadata
 
 CLAVES = topologia.claves_entrantes('inventario')
-configurar(REMOTE_MODEL_SECURITY_PROFILE=topologia.perfil(),
-           REMOTE_MODEL_SIGNING_KEYS=CLAVES,
-           REMOTE_MODEL_DEADLINE=10)
+configure(REMOTE_MODEL_SECURITY_PROFILE=topologia.perfil(),
+          REMOTE_MODEL_SIGNING_KEYS=CLAVES,
+          REMOTE_MODEL_DEADLINE=10)
 
 
 def _motor():
@@ -42,9 +42,7 @@ def _motor():
 
 
 motor = _motor()
-store = StoreConCondicion(Inventario.Existencia, existencias, motor)
-
-
+store = SQLAlchemyStore(Inventario.Existencia, existencias, motor)
 
 
 # --- las puertas -------------------------------------------------------------------
@@ -55,11 +53,11 @@ _grpc = {}
 @asynccontextmanager
 async def ciclo_de_vida(app):
     if os.environ.get('TIENDA_SIN_GRPC') != '1':
-        from grpc_puente.servidor import servidor_grpc
-        _grpc['servidor'] = servidor_grpc(
+        from remote_framework.grpc_server import grpc_server
+        _grpc['servidor'] = grpc_server(
             Inventario, {'Existencia': store},
             f'0.0.0.0:{topologia.puerto("inventario", "grpc")}',
-            authenticate=signed(keys=CLAVES), actions=ACCIONES)
+            authenticate=signed_door(keys=CLAVES), actions=ACCIONES)
     yield
     if 'servidor' in _grpc:
         _grpc.pop('servidor').stop(1)
@@ -68,8 +66,9 @@ async def ciclo_de_vida(app):
 app = FastAPI(title='inventario', lifespan=ciclo_de_vida)
 app.include_router(
     contract_router(Inventario, {'Existencia': store}, actions=ACCIONES,
-                    dependencies=[Depends(firma_requerida(CLAVES))]),
+                    dependencies=[Depends(signed(CLAVES))]),
     prefix='/api')
+
 
 @app.get('/salud')
 def salud():

@@ -42,10 +42,9 @@ def preparar_base():
 
 def arrancar_grpc():
     from remote_framework import contract_of
-
-    from grpc_puente.servidor import servidor_grpc
+    from remote_framework.grpc_server import grpc_server
     spec = contract_of(Catalogo)
-    return servidor_grpc(
+    return grpc_server(
         Catalogo,
         {'Categoria': DjangoStore(spec.resource('Categoria'), Categoria.objects.all()),
          'Producto': DjangoStore(spec.resource('Producto'), Producto.objects.all())},

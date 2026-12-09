@@ -15,10 +15,11 @@ class Catalogo:
     class Producto(Resource, operations=['list', 'get', 'create', 'update'],
                    page_size=20, max_page_size=200):
         id: int = Field(pk=True)
-        sku: str = Field(max_length=32, filterable=True)
+        sku: str = Field(max_length=32, pattern=r'^[A-Z]{4}-[0-9]{2}$', filterable=True)
         nombre: str = Field(max_length=120, filterable=['icontains'], searchable=True,
                             orderable=True)
-        precio: Decimal = Field(filterable=['lt', 'lte', 'gt', 'gte'], orderable=True)
+        precio: Decimal = Field(gt=Decimal('0'), filterable=['lt', 'lte', 'gt', 'gte'],
+                                orderable=True)
         categoria: int = Field(ref='Categoria', filterable=True)
         activo: bool = Field(default=True, filterable=True)
         etiquetas: list[str] = Field(default=[])

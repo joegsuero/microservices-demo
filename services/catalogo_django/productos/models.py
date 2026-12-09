@@ -7,7 +7,9 @@ contrato (tipos, nulos, longitudes).
 `Existencia` es un `RemoteModel` escrito a mano. El framework todavía no sabe
 generarlo del contrato (`RemoteModel(contract=...)` sigue pendiente), así que
 aquí se repite la declaración de `contratos.inventario` campo a campo, y nada
-avisa si las dos se separan. HALLAZGOS.md, H-04.
+avisa si las dos se separan; y solo habla HTTP, así que tiene su propia
+sección de `REMOTE_SERVICES`. HALLAZGOS.md, H-04. El cliente generado
+(`client(Inventario)`, en `urls.py`) no tiene ninguno de los dos problemas.
 """
 
 from django.db import models
@@ -43,7 +45,7 @@ class Existencia(RemoteModel):
     actualizado = models.DateTimeField(null=True)
 
     pk_field = 'sku'
-    remote_service = 'inventario'
+    remote_service = 'inventario_orm'      # su sección es siempre HTTP
     remote_endpoint = 'v1/existencias/'
 
     class Meta:

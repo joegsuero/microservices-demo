@@ -16,9 +16,9 @@ def stock_bajo(request):
     Con el cliente generado del contrato: funciona por HTTP o por gRPC según
     `TIENDA_TRANSPORTE_INVENTARIO`, sin cambiar una línea.
     """
-    from comun.conexion import conectar
+    from remote_framework.client import client
     umbral = int(request.GET.get('umbral', 5))
-    inventario = conectar(Inventario)
+    inventario = client(Inventario)
     productos = {p.sku: p for p in Producto.objects.filter(activo=True)}
     bajos = [e for e in inventario.Existencia.objects.filter(sku__in=list(productos))
              if e.cantidad - e.reservada < umbral]

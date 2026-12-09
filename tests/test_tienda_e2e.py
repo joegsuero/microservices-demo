@@ -12,28 +12,22 @@ from concurrent.futures import ThreadPoolExecutor
 import grpc
 import pytest
 import requests
-from remote_framework.client import client
+from remote_framework.client import backend_for, client
 from remote_framework.config import ServiceSettings, service_settings
 from remote_framework.exceptions import InvalidFilter, RemoteAuthenticationError
 
 from comun import topologia
+from comun.conexion import conectar
 from contratos import Catalogo, Inventario, Pedidos
-from grpc_puente.cliente import GrpcBackend
 
 
 def _directo(contrato, transporte, config=None):
     """Un cliente de este proceso a un servicio, por el transporte pedido."""
     os.environ['TIENDA_TRANSPORTE'] = transporte
     try:
-        from comun.conexion import conectar
         if config is None:
             return conectar(contrato)
-        nombre = config.name
-        if transporte == 'grpc':
-            return client(contrato, backend=GrpcBackend(
-                contrato, f'127.0.0.1:{topologia.puerto(nombre, "grpc")}', config=config))
-        from remote_framework.backends.http import HttpBackend
-        return client(contrato, backend=HttpBackend(config=config))
+        return client(contrato, backend=backend_for(contrato, config=config))
     finally:
         os.environ.pop('TIENDA_TRANSPORTE', None)
 
@@ -83,7 +77,8 @@ def test_comprar_reserva_y_cancelar_libera_una_sola_vez(malla, tienda):
     ({'producto': 999, 'cantidad': 1}, 'producto', 'no existe'),
     ({'producto': 7, 'cantidad': 1}, 'producto', 'descatalogado'),
     ({'producto': 5, 'cantidad': 1000}, 'cantidad', 'solo hay'),
-    ({'producto': 5, 'cantidad': 0}, 'cantidad', 'mayor que cero'),
+    # Lo descarta el contrato, en el cliente de la tienda: ni sale (H-08).
+    ({'producto': 5, 'cantidad': 0}, 'cantidad', 'minimum of 1'),
 ])
 def test_los_errores_de_negocio_llegan_campo_a_campo_desde_el_servicio_que_los_detecta(
         malla, tienda, compra, campo, texto):
@@ -100,11 +95,11 @@ def test_compras_simultaneas_no_venden_mas_de_lo_que_hay(malla, tienda):
             'cliente': f'masa-{i}', 'producto': producto, 'cantidad': 1}).status_code,
             range(25)))
     confirmadas = estados.count(201)
-    assert set(estados) <= {201, 400, 503}
+    # 400: agotado. 409: perdió la carrera más veces de las que el inventario
+    # reintenta (ADR-024); el pedido no se creó y puede repetirse.
+    assert set(estados) <= {201, 400, 409}
     assert 1 <= confirmadas <= antes
     assert _disponible(tienda, producto) == antes - confirmadas
-    # Si hubo 503 fue por contención (409 repetido en el inventario), no por error.
-    assert estados.count(400) + estados.count(503) == 25 - confirmadas
 
 
 def test_el_informe_de_django_llama_al_inventario_por_el_transporte_elegido(malla):
@@ -130,8 +125,11 @@ def test_cada_servicio_rechaza_a_quien_no_firma_o_no_es_un_llamante_permitido(
     assert error.value.code() == grpc.StatusCode.UNAUTHENTICATED
     # Firmando con una clave válida, pero de un par que no existe: el catálogo
     # no está entre los llamantes de pedidos.
+    os.environ['TIENDA_TRANSPORTE'] = transporte
+    url = topologia.url('pedidos')
+    os.environ.pop('TIENDA_TRANSPORTE')
     intruso = ServiceSettings('pedidos', {
-        'url': topologia.url_http('pedidos'), 'profile': 'dev',
+        'url': url, 'profile': 'dev',
         'signing_key': topologia.clave('catalogo', 'pedidos'), 'signing_key_id': 'catalogo'})
     with pytest.raises(RemoteAuthenticationError):
         _directo(Pedidos, transporte, config=intruso).Pedido.objects.count()

@@ -72,11 +72,18 @@ def url_http(destino):
     return f'http://{host(destino)}:{puerto(destino)}/api'
 
 
+def url(destino):
+    """Por donde se llama a `destino`: el esquema elige el transporte del cliente."""
+    if transporte(destino) == 'grpc':
+        return f'grpc://{host(destino)}:{puerto(destino, "grpc")}'
+    return url_http(destino)
+
+
 def servicios_remotos(llamante, destinos):
     """La sección `REMOTE_SERVICES` de `llamante`: una entrada por destino."""
     return {
         destino: {
-            'url': url_http(destino),
+            'url': url(destino),
             'profile': perfil(),
             'signing_key': clave(llamante, destino),
             'signing_key_id': llamante,

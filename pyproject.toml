@@ -8,13 +8,11 @@ version = "0.1.0"
 description = "Una tienda de cuatro microservicios (Django, FastAPI, Flask) que se hablan por HTTP y gRPC con remote_framework."
 requires-python = ">=3.10"
 dependencies = [
-    # El framework, desde la rama más reciente al escribir esto
-    # (ccr-ed2de918-1zlg23, commit a7faee0: tarea 4.2 del plan).
-    "django-remote-framework[django,server,fastapi,sqlalchemy] @ git+https://github.com/joegsuero/django-remote-framework@a7faee00d9f57769aa05df73f1ab1ce1e4c79010",
+    # El framework, con las correcciones de HALLAZGOS.md (rama
+    # claude/hallazgos-microservicios, commit a427184). Antes: a7faee0.
+    "django-remote-framework[django,server,fastapi,sqlalchemy,grpc] @ git+https://github.com/joegsuero/django-remote-framework@a4271841e03dfcfb1b8d4ffb5238c529be8ed602",
     "flask>=3.0",
     "uvicorn>=0.30",
-    "grpcio>=1.60",
-    "protobuf>=5.26",
     "requests>=2.31",
 ]
 
@@ -33,7 +31,7 @@ select = ["E", "F", "W", "I", "UP", "B", "C4"]
 ignore = ["B904"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["comun", "contratos", "grpc_puente", "services", "manual", "tienda"]
+known-first-party = ["comun", "contratos", "services", "manual", "tienda"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["E402"]

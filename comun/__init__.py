@@ -1,6 +1,7 @@
-"""Lo que comparten los servicios de la demo y el framework todavía no ofrece.
+"""Lo que comparten los servicios de la demo: quién es quién y los datos iniciales.
 
-Cada pieza de este paquete es un hueco del framework, con su hallazgo en
-HALLAZGOS.md: configurar fuera de Django (H-01), elegir transporte por
-servicio (H-02), autenticar por firma en FastAPI (H-07).
+Aquí vivían tres rodeos del framework (configurar sin Django, elegir el
+transporte por servicio, firmar en FastAPI). El framework los trae ya
+(`remote_framework.configure`, la clave `url` con `grpc://`,
+`remote_framework.fastapi.signed`), y se borraron. Ver HALLAZGOS.md.
 """

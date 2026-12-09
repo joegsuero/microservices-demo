@@ -54,6 +54,10 @@ REMOTE_MODEL_SIGNATURE_REQUIRED_PREFIXES = ['/api/']
 REMOTE_MODEL_DEADLINE = 10
 # Lado cliente: el catálogo consulta el inventario.
 REMOTE_SERVICES = topologia.servicios_remotos('catalogo', ['inventario'])
+# El RemoteModel escrito a mano solo habla HTTP (H-04): su propia sección,
+# con la URL HTTP aunque los demás clientes vayan por gRPC.
+REMOTE_SERVICES['inventario_orm'] = dict(REMOTE_SERVICES['inventario'],
+                                         url=topologia.url_http('inventario'))
 
 LOGGING = {
     'version': 1,

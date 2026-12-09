@@ -44,9 +44,8 @@ GRUPOS = [
     ('Servicio inventario (FastAPI+SQLAlchemy, HTTP+gRPC)', ['services/inventario_fastapi']),
     ('Servicio pedidos (Flask+SQLAlchemy, HTTP+gRPC)', ['services/pedidos_flask']),
     ('BFF tienda (FastAPI async)', ['services/tienda_bff']),
-    ('Pegamento que falta en el framework (comun/)', ['comun/ajustes.py', 'comun/conexion.py',
-                                                      'comun/firma_fastapi.py']),
-    ('Prototipo gRPC (grpc_puente/), una vez para todos', ['grpc_puente']),
+    ('Utilidad de pruebas: cambiar de transporte por entorno (comun/conexion.py)',
+     ['comun/conexion.py']),
 ]
 
 

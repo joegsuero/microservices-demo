@@ -17,12 +17,12 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
 
 import requests  # noqa: E402
+from remote_framework import configure  # noqa: E402
 
 from comun import topologia  # noqa: E402
-from comun.ajustes import configurar  # noqa: E402
 
-configurar(REMOTE_MODEL_SECURITY_PROFILE='dev',
-           REMOTE_SERVICES=topologia.servicios_remotos('tienda', ['catalogo', 'inventario']))
+configure(REMOTE_MODEL_SECURITY_PROFILE='dev',
+          REMOTE_SERVICES=topologia.servicios_remotos('tienda', ['catalogo', 'inventario']))
 
 from comun.conexion import conectar  # noqa: E402
 from contratos import Catalogo, Inventario  # noqa: E402

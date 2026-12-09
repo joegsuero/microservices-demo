@@ -1,31 +1,34 @@
-"""El puente gRPC contesta lo mismo que HTTP, consulta a consulta.
+"""La puerta gRPC del framework contesta lo mismo que HTTP, consulta a consulta.
 
 La referencia es el fake del framework: el servidor real en memoria, al que
 el cliente llega por su backend HTTP real. Enfrente, el mismo contrato y los
-mismos datos servidos por la puerta gRPC sobre un `MemoryStore`. Si el puente
-perdiera un filtro, una página o un null, una de estas comparaciones falla.
-Es la idea de la suite de conformidad del framework (`tests/conformance/`),
-con una fila más: gRPC.
+mismos datos servidos por `grpc_server` sobre un `MemoryStore`, con el lock de
+protobuf que está junto al contrato. Antes era el prototipo de esta demo
+(`grpc_puente/`, ~940 líneas); el framework lo trae ya (ADR-025) y se borró.
 """
 
 from decimal import Decimal
 
 import pytest
 from remote_framework import contract_of
+from remote_framework.backends.grpc_backend import GrpcBackend
+from remote_framework.binding.protobuf import load_lock, to_proto
 from remote_framework.client import client
-from remote_framework.config import RemoteSettings
+from remote_framework.config import ServiceSettings
 from remote_framework.exceptions import InvalidFilter, RemoteNotFound, RemoteValidationError
+from remote_framework.grpc_server import grpc_server
 from remote_framework.handler import MemoryStore
 from remote_framework.testing import fake
 
 from comun import semilla
 from contratos import Catalogo
-from grpc_puente.cliente import GrpcBackend
-from grpc_puente.esquema import a_proto, lock_de
-from grpc_puente.servidor import servidor_grpc
 
 SPEC = contract_of(Catalogo)
 SEMILLA = {'Categoria': semilla.CATEGORIAS, 'Producto': semilla.PRODUCTOS}
+
+
+def _config(url, **otros):
+    return ServiceSettings('catalogo', {'url': url, 'profile': 'dev', **otros})
 
 
 @pytest.fixture(scope='module')
@@ -33,10 +36,12 @@ def clientes():
     with fake(Catalogo, seed=SEMILLA) as referencia:
         stores = {nombre: MemoryStore(SPEC.resource(nombre), registros)
                   for nombre, registros in SEMILLA.items()}
-        servidor = servidor_grpc(Catalogo, stores, '127.0.0.1:0', anonymous=True)
-        config = RemoteSettings(REMOTE_MODEL_SECURITY_PROFILE='dev')
-        grpc_ = client(Catalogo, backend=GrpcBackend(
-            Catalogo, f'127.0.0.1:{servidor.puerto}', config=config))
+        servidor = grpc_server(Catalogo, stores, '127.0.0.1:0', anonymous=True)
+        # Solo cambia la URL: el esquema grpc:// elige el backend.
+        from remote_framework.client import backend_for
+        grpc_ = client(Catalogo, backend=backend_for(
+            Catalogo, config=_config(f'grpc://127.0.0.1:{servidor.port}')))
+        assert isinstance(grpc_.backend, GrpcBackend)
         yield referencia.client(), grpc_
         servidor.stop(0)
 
@@ -78,8 +83,8 @@ def test_los_valores_llegan_con_su_tipo(clientes):
 def test_alta_y_modificacion_parcial_respetan_los_defaults_y_la_mascara(clientes):
     http, grpc_ = clientes
     for c in (http, grpc_):
-        nuevo = c.Producto.create(sku=f'N-{id(c) % 997}', nombre='nuevo', precio=Decimal('1'),
-                                  categoria=1)
+        nuevo = c.Producto.create(sku=f'NUEV-{id(c) % 97:02d}', nombre='nuevo',
+                                  precio=Decimal('1'), categoria=1)
         # activo y etiquetas no se enviaron: valen sus defaults del contrato.
         assert (nuevo.activo, nuevo.etiquetas) == (True, [])
         cambiado = c.Producto.update(nuevo.id, etiquetas=[])
@@ -92,37 +97,42 @@ def test_los_errores_son_las_mismas_excepciones(clientes):
         with pytest.raises(RemoteNotFound):
             c.Producto.get(9999)
         with pytest.raises(RemoteValidationError) as error:
-            c.Producto.create(sku='X', nombre='sin precio', categoria=1)
+            c.Producto.create(sku='SINP-01', nombre='sin precio', categoria=1)
         assert 'precio' in error.value.error_dict
+        # Lo que el contrato descarta no llega a salir, por ningún transporte.
+        with pytest.raises(RemoteValidationError) as error:
+            c.Producto.create(sku='x', nombre='mal', precio=Decimal('-1'), categoria=1)
+        assert error.value.status_code is None
+        assert set(error.value.error_dict) == {'sku', 'precio'}
         with pytest.raises(InvalidFilter):        # antes de salir, en los dos
             list(c.Producto.objects.filter(precio=Decimal('1')))
 
 
-def test_el_proto_exportado_es_estable_y_el_lock_lo_reproduce():
-    assert a_proto(Catalogo) == a_proto(Catalogo)
-    assert a_proto(Catalogo, lock=lock_de(Catalogo)) == a_proto(Catalogo)
-    assert 'rpc ListProducto(ListProductoRequest) returns (ListProductoResponse);' in \
-        a_proto(Catalogo)
+def test_el_proto_sale_del_contrato_y_del_lock_que_se_versiona():
+    lock = load_lock(Catalogo)            # contratos/catalogo.v1.lock.json
+    assert to_proto(Catalogo, lock) == to_proto(Catalogo, lock)
+    assert 'rpc ListProducto(ListProductoRequest) returns (ProductoPage);' in \
+        to_proto(Catalogo, lock)
 
 
-@pytest.mark.parametrize('perfil, destino, motivo', [
-    ('public', '127.0.0.1:9', 'exige cifrado'),          # sin TLS no hay canal en claro
-    ('internal', '127.0.0.1:9', 'exige identidad'),      # sin firma, no
+@pytest.mark.parametrize('perfil, url, motivo', [
+    ('public', 'grpc://10.0.0.7:9', 'plaintext gRPC'),   # sin TLS no hay canal en claro
+    ('internal', 'grpc://10.0.0.7:9', 'identity'),       # sin identidad, no
 ])
 def test_el_backend_grpc_aplica_el_perfil_de_seguridad_antes_de_abrir_el_canal(
-        perfil, destino, motivo):
+        perfil, url, motivo):
     from remote_framework.exceptions import SecurityError
     with pytest.raises(SecurityError, match=motivo):
-        GrpcBackend(Catalogo, destino,
-                    config=RemoteSettings(REMOTE_MODEL_SECURITY_PROFILE=perfil))
+        GrpcBackend(Catalogo, config=_config(url, profile=perfil))
 
 
-def test_bajo_internal_el_backend_grpc_niega_loopback_y_metadatos_de_nube():
+def test_bajo_internal_la_firma_es_identidad_y_se_niega_loopback():
+    # H-21: firmar basta como identidad; y el validador de destinos de HTTP
+    # vale igual para gRPC, en la primera llamada como en HTTP.
     from remote_framework.exceptions import SecurityError
-    config = RemoteSettings(REMOTE_MODEL_SECURITY_PROFILE='internal',
-                            REMOTE_MODEL_SIGNING_KEY='k', REMOTE_MODEL_SIGNING_KEY_ID='t')
-    for destino in ('127.0.0.1:9001', '169.254.169.254:80'):
-        with pytest.raises(SecurityError):
-            GrpcBackend(Catalogo, destino, config=config)
-    # Una IP privada sí, y el canal va a la IP aprobada sin proxy.
-    GrpcBackend(Catalogo, '10.0.0.7:9001', config=config).close()
+    firmado = {'profile': 'internal', 'signing_key': 'k', 'signing_key_id': 't'}
+    for destino in ('grpc://127.0.0.1:9001', 'grpc://169.254.169.254:80'):
+        remoto = client(Catalogo, backend=GrpcBackend(Catalogo, config=_config(destino, **firmado)))
+        with pytest.raises(SecurityError, match='blocked'):
+            remoto.Producto.get(1)
+    GrpcBackend(Catalogo, config=_config('grpc://10.0.0.7:9001', **firmado)).close()
