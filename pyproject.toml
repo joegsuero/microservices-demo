@@ -9,8 +9,9 @@ description = "Una tienda de cuatro microservicios (Django, FastAPI, Flask) que 
 requires-python = ">=3.10"
 dependencies = [
     # El framework, con las correcciones de HALLAZGOS.md (rama
-    # claude/hallazgos-microservicios, commit ed6071b). Antes: a427184, a7faee0.
-    "django-remote-framework[django,server,fastapi,sqlalchemy,grpc] @ git+https://github.com/joegsuero/django-remote-framework@ed6071b7af9e161c95c574a7d60a546fe30050e5",
+    # claude/hallazgos-microservicios, commit 0efc5a5; el paquete se llama remote-framework desde
+    # el 2026-12-15). Antes: ed6071b, a427184, a7faee0.
+    "remote-framework[django,server,fastapi,sqlalchemy,grpc] @ git+https://github.com/joegsuero/remote-framework@0efc5a51453b35c1e0573bd5769044caee04d032",
     "flask>=3.0",
     "uvicorn>=0.30",
     "requests>=2.31",

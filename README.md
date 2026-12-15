@@ -2,8 +2,9 @@
 
 Una tienda de cuatro microservicios en tres frameworks de Python que se hablan
 por **HTTP o por gRPC** con
-[remote_framework](https://github.com/joegsuero/django-remote-framework)
-(antes django-remote-framework). Sirve para dos cosas: enseñar cómo se monta
+[remote-framework](https://github.com/joegsuero/remote-framework)
+(paquete `remote-framework`, se importa como `remote_framework`; antes se llamaba
+django-remote-framework). Sirve para dos cosas: enseñar cómo se monta
 y, sobre todo, poner el framework a prueba. Lo que se encontró, y qué fue de
 cada cosa, está en **[HALLAZGOS.md](HALLAZGOS.md)**.
 
