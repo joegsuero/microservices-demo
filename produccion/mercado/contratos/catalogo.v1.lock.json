@@ -1,0 +1,79 @@
+{
+  "format": 1,
+  "messages": {
+    "CreateProductoRequest": {
+      "fields": 2,
+      "values": 1
+    },
+    "Empty": {},
+    "GetProductoRequest": {
+      "pk": 1
+    },
+    "ListProductoRequest": {
+      "activo": 23,
+      "activo__in": 24,
+      "categoria": 7,
+      "categoria__in": 8,
+      "exclude__activo": 25,
+      "exclude__activo__in": 26,
+      "exclude__categoria": 9,
+      "exclude__categoria__in": 10,
+      "exclude__id__in": 2,
+      "exclude__moneda": 21,
+      "exclude__moneda__in": 22,
+      "exclude__precio__gt": 15,
+      "exclude__precio__gte": 16,
+      "exclude__precio__lt": 17,
+      "exclude__precio__lte": 18,
+      "exclude__sku": 5,
+      "exclude__sku__in": 6,
+      "id__in": 1,
+      "limit": 27,
+      "moneda": 19,
+      "moneda__in": 20,
+      "offset": 28,
+      "ordering": 29,
+      "precio__gt": 11,
+      "precio__gte": 12,
+      "precio__lt": 13,
+      "precio__lte": 14,
+      "search": 30,
+      "sku": 3,
+      "sku__in": 4
+    },
+    "Producto": {
+      "activo": 8,
+      "actualizado": 9,
+      "categoria": 5,
+      "descripcion": 4,
+      "id": 1,
+      "moneda": 7,
+      "nombre": 3,
+      "precio": 6,
+      "sku": 2
+    },
+    "ProductoInput": {
+      "activo": 8,
+      "categoria": 5,
+      "descripcion": 4,
+      "id": 1,
+      "moneda": 7,
+      "nombre": 3,
+      "precio": 6,
+      "sku": 2
+    },
+    "ProductoPage": {
+      "count": 1,
+      "results": 2
+    },
+    "UpdateProductoRequest": {
+      "fields": 3,
+      "partial": 4,
+      "pk": 1,
+      "values": 2
+    }
+  },
+  "reserved": {},
+  "service": "catalogo",
+  "version": "v1"
+}
