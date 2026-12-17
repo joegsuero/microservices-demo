@@ -17,6 +17,12 @@ Cada hallazgo tiene un número `P-NN` que también aparece en los comentarios
 del código donde se nota. El orden de la sección 3 es el de la sección 5:
 lo primero es lo que hoy cuesta dinero o datos.
 
+> **Estado (2026-12-17).** Los 26 hallazgos están arreglados en
+> `remote-framework` master `45d051b` (PRs #14 a #21, más #11 a #13 y #22).
+> `produccion/requirements.txt` fija ese commit, y
+> `test_pagos_lento_agota_el_plazo_sin_dejar_dinero_cobrado` comprueba ahora
+> el comportamiento arreglado de P-10: un 201 y ningún cobro sin pedido.
+
 ---
 
 ## 1. Qué se construyó

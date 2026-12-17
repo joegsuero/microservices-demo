@@ -56,17 +56,14 @@ def test_pagos_lento_agota_el_plazo_sin_dejar_dinero_cobrado(api: Api, caos_acti
     r = api.pedir([(stock_limpio, 1)])
     duracion = time.monotonic() - t0
     caos_activo('pagos')
-    # El reintento de pedidos llega mientras pagos sigue con el primero: 409
-    # "clave en uso", que el cliente no espera ni reintenta (P-10).
-    assert r.status_code in (409, 503, 504), r.text
+    # El reintento llega mientras la primera petición sigue en curso. Desde
+    # P-10 (remote-framework #14) espera a que termine y devuelve su
+    # respuesta, en vez de un 409 "clave en uso" que dejaba el cobro sin
+    # pedido: el usuario recibe su pedido y el cobro tiene a quién pertenecer.
+    assert r.status_code == 201, r.text
     assert duracion < 11, duracion
-    assert existencia('CABL-007') == (7, 0)
-    # Pagos terminó el cobro después de que pedidos dejara de esperar: queda
-    # autorizado sin pedido hasta que la conciliación del relevo lo devuelve.
-    time.sleep(5)
-    huerfanos = set(_cobros_sin_pedido()) - antes
-    print('cobros huérfanos tras el plazo:', huerfanos)
-    esperar(lambda: not (set(_cobros_sin_pedido()) - antes), 60, 2)
+    assert existencia('CABL-007') == (7, 1)
+    assert not (set(_cobros_sin_pedido()) - antes)
 
 
 def test_pagos_parado_abre_el_circuito_y_se_recupera(api: Api, stock_limpio):
