@@ -8,6 +8,11 @@ django-remote-framework). Sirve para dos cosas: enseñar cómo se monta
 y, sobre todo, poner el framework a prueba. Lo que se encontró, y qué fue de
 cada cosa, está en **[HALLAZGOS.md](HALLAZGOS.md)**.
 
+Aparte, [`produccion/`](produccion/) es un sistema de siete servicios montado
+como para producción (Postgres, Redis, firmas por pareja, plazos, trazas,
+secretos por fichero) para ver qué le falta todavía al framework. Lo que
+enseñó está en **[HALLAZGOS_PRODUCCION.md](HALLAZGOS_PRODUCCION.md)**.
+
 ```
                        ┌──────────────────────────┐
      cliente ────────▶ │ tienda  · FastAPI async  │  :8000   (solo consume)

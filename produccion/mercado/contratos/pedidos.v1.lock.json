@@ -1,0 +1,75 @@
+{
+  "format": 1,
+  "messages": {
+    "CancelarPedidoRequest": {
+      "motivo": 2,
+      "pk": 1
+    },
+    "CreatePedidoRequest": {
+      "fields": 2,
+      "values": 1
+    },
+    "DespacharPedidoRequest": {
+      "pk": 1
+    },
+    "Empty": {},
+    "GetPedidoRequest": {
+      "pk": 1
+    },
+    "Linea": {
+      "cantidad": 2,
+      "producto": 1
+    },
+    "ListPedidoRequest": {
+      "cliente": 1,
+      "cliente__in": 2,
+      "estado": 5,
+      "estado__in": 6,
+      "exclude__cliente": 3,
+      "exclude__cliente__in": 4,
+      "exclude__estado": 7,
+      "exclude__estado__in": 8,
+      "exclude__referencia": 14,
+      "exclude__referencia__in": 15,
+      "limit": 9,
+      "offset": 10,
+      "ordering": 11,
+      "referencia": 12,
+      "referencia__in": 13
+    },
+    "Pedido": {
+      "cliente": 2,
+      "cobro": 8,
+      "creado": 10,
+      "detalle": 4,
+      "estado": 7,
+      "id": 1,
+      "lineas": 3,
+      "moneda": 6,
+      "motivo_cancelacion": 9,
+      "referencia": 11,
+      "total": 5
+    },
+    "PedidoInput": {
+      "cliente": 2,
+      "id": 1,
+      "lineas": 3,
+      "referencia": 4
+    },
+    "PedidoPage": {
+      "count": 1,
+      "results": 2
+    },
+    "Renglon": {
+      "cantidad": 4,
+      "nombre": 3,
+      "precio_unitario": 5,
+      "producto": 1,
+      "sku": 2,
+      "subtotal": 6
+    }
+  },
+  "reserved": {},
+  "service": "pedidos",
+  "version": "v1"
+}

@@ -1,0 +1,55 @@
+# pasarela: la API pública (FastAPI). Lo lee mercado.comun.configuracion (o settings.py en Django).
+# Los secretos son referencias a ficheros montados en /run/secrets: el fichero
+# no lleva ninguno.
+
+REMOTE_MODEL_SECURITY_PROFILE = "internal"
+REMOTE_MODEL_REDIS_URL = { file = "/run/secrets/redis-url" }
+REMOTE_MODEL_SIGNATURE_NONCE_STORE = "remote_framework.redis.RedisNonceStore"
+REMOTE_MODEL_IDEMPOTENCY_STORE = "remote_framework.redis.RedisIdempotencyStore"
+REMOTE_MODEL_INSTRUMENTATION = "remote_framework.otel.OpenTelemetryInstrumentation"
+REMOTE_MODEL_DEADLINE = 10
+REMOTE_MODEL_SIGNATURE_MAX_AGE = 60
+# La pasarela no recibe llamadas firmadas: la usan personas.
+
+[REMOTE_SERVICES.cuentas]
+url = "http://cuentas:8000/api"
+profile = "internal"
+signing_key = { file = "/run/secrets/firma-pasarela-cuentas" }
+signing_key_id = "pasarela"
+timeout = 3
+max_retries = 2
+retry_backoff = 0.1
+circuit_reset_timeout = 10
+
+[REMOTE_SERVICES.catalogo]
+url = "http://catalogo:8000/api"
+profile = "internal"
+signing_key = { file = "/run/secrets/firma-pasarela-catalogo" }
+signing_key_id = "pasarela"
+timeout = 3
+max_retries = 2
+retry_backoff = 0.1
+circuit_reset_timeout = 10
+
+[REMOTE_SERVICES.inventario]
+url = "grpc://inventario-grpc:9000"
+profile = "internal"
+signing_key = { file = "/run/secrets/firma-pasarela-inventario" }
+signing_key_id = "pasarela"
+timeout = 3
+max_retries = 2
+retry_backoff = 0.1
+circuit_reset_timeout = 10
+
+# Más que el plazo de pedidos (8 s): un alta llama a cuatro servicios. Con 3 s
+# la pasarela reintentaba mientras pedidos seguía en el primero y recibía un
+# 409 "clave en uso" (P-10). Un reintento con 9 s ya no cabe en sus 10.
+[REMOTE_SERVICES.pedidos]
+url = "http://pedidos:8000/api"
+profile = "internal"
+signing_key = { file = "/run/secrets/firma-pasarela-pedidos" }
+signing_key_id = "pasarela"
+timeout = 9
+max_retries = 1
+retry_backoff = 0.1
+circuit_reset_timeout = 10
