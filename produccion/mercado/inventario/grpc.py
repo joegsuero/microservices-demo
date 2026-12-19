@@ -32,7 +32,7 @@ def main() -> None:
     parar = threading.Event()
     for senal in (signal.SIGTERM, signal.SIGINT):
         signal.signal(senal, lambda *_: parar.set())
-    logger.info('gRPC escuchando', extra={'datos': {'direccion': direccion}})
+    logger.info('gRPC escuchando', extra={'data': {'direccion': direccion}})
     parar.wait()
     # Las llamadas en curso tienen 10 s para terminar; las nuevas se rechazan.
     logger.info('parando gRPC')

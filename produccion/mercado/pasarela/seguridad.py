@@ -1,48 +1,47 @@
 """Quién es el usuario final: un JWT de la pasarela, firmado con su propio secreto.
 
-La pasarela es lo único expuesto. Comprueba el token y llama a los servicios
-firmando con su clave; el usuario viaja como `X-User-Id` (ver P-14 en
-HALLAZGOS_PRODUCCION.md sobre qué protege y qué no).
+La pasarela es lo único expuesto. Emite el token al registrarse o entrar, y lo
+comprueba con `bearer()` del framework (ADR-051): algoritmo fijado por el
+servicio, `exp`, `iss`, `aud` y `sub` obligatorios, y un 401 con
+`WWW-Authenticate`. Llama a los servicios firmando con su clave; el usuario
+viaja como `X-User-Id` (ver P-14 en HALLAZGOS_PRODUCCION.md sobre qué protege
+y qué no).
+
+Con un proveedor de identidad (Keycloak, Auth0) en lugar de tokens propios,
+`jwks_url=` sustituye a `secret=` y `emitir` desaparece.
 """
 
 from __future__ import annotations
 
 import os
 import time
-from typing import Optional
 
 import jwt
-from fastapi import Header, HTTPException
+from fastapi import Depends
 from remote_framework.asgi import RemoteContextMiddleware
+from remote_framework.bearer import BearerRefused, BearerVerifier
+from remote_framework.fastapi import bearer
+from remote_framework.secret import FileSecret, reveal
 
 EMISOR = 'mercado-pasarela'
+#: A quién va dirigido el token: sin `aud`, un token de este emisor valdría
+#: en cualquier servicio que confiara en él.
+AUDIENCIA = 'mercado'
 DURACION_S = 3600
 
+# Leído al arrancar (un fichero que no se puede leer detiene la pasarela) y
+# releído por petición, para rotarlo sin reiniciar.
+_SECRETO = FileSecret(os.environ['MERCADO_JWT_SECRETO_FICHERO'])
+_OPCIONES = {'issuer': EMISOR, 'audience': AUDIENCIA, 'secret': _SECRETO}
 
-def _secreto() -> str:
-    with open(os.environ['MERCADO_JWT_SECRETO_FICHERO'], encoding='utf-8') as f:
-        return f.read().strip()
+verificador = BearerVerifier(**_OPCIONES)
+token_valido = bearer(**_OPCIONES)
 
 
 def emitir(cliente_id: int) -> str:
     ahora = int(time.time())
-    return jwt.encode({'sub': str(cliente_id), 'iss': EMISOR, 'iat': ahora,
-                       'exp': ahora + DURACION_S}, _secreto(), algorithm='HS256')
-
-
-def leer(token: str) -> Optional[str]:
-    try:
-        datos = jwt.decode(token, _secreto(), algorithms=['HS256'], issuer=EMISOR,
-                           options={'require': ['exp', 'sub', 'iss']})
-    except jwt.PyJWTError:
-        return None
-    return datos['sub']
-
-
-def _del_encabezado(valor: Optional[str]) -> Optional[str]:
-    if valor and valor.lower().startswith('bearer '):
-        return leer(valor[7:].strip())
-    return None
+    return jwt.encode({'sub': str(cliente_id), 'iss': EMISOR, 'aud': AUDIENCIA, 'iat': ahora,
+                       'exp': ahora + DURACION_S}, reveal(_SECRETO), algorithm='HS256')
 
 
 class ContextoDeUsuario(RemoteContextMiddleware):
@@ -51,15 +50,16 @@ class ContextoDeUsuario(RemoteContextMiddleware):
     def get_user_id(self, scope):
         for nombre, valor in scope.get('headers', ()):
             if nombre == b'authorization':
-                return _del_encabezado(valor.decode('latin-1'))
+                try:
+                    return verificador.verify(valor.decode('latin-1'))
+                except BearerRefused:
+                    return None
         return None
 
     def get_tenant(self, scope):
         return None
 
 
-async def usuario(authorization: Optional[str] = Header(default=None)) -> int:
-    sub = _del_encabezado(authorization)
-    if sub is None:
-        raise HTTPException(401, 'falta un token válido', headers={'WWW-Authenticate': 'Bearer'})
+async def usuario(sub: str = Depends(token_valido)) -> int:
+    """El cliente del token. Sin token válido, `token_valido` ya respondió 401."""
     return int(sub)

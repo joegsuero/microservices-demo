@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from flask import Flask, jsonify
+from flask import Flask
 from remote_framework.flask import RemoteFramework, contract_blueprint
 from remote_framework.serving import signed
 from remote_framework.sqlalchemy_store import SQLAlchemyStore
@@ -24,14 +24,5 @@ app.register_blueprint(
     contract_blueprint(Pagos, {'Cobro': SQLAlchemyStore(Pagos.Cobro, cobros, bd.MotorPerezoso())},
                        authenticate=signed(), hooks=HOOKS, actions=ACCIONES),
     url_prefix='/api')
-
-
-@app.get('/salud/listo')
-def listo():
-    import sqlalchemy as sa
-    try:
-        with bd.motor().connect() as conexion:
-            conexion.execute(sa.text('select 1'))
-    except Exception as error:
-        return jsonify(listo=False, motivo=type(error).__name__), 503
-    return jsonify(listo=True)
+# Lista para tráfico: `/api/_ready`, del framework (ADR-048), que pregunta a la
+# tabla y al Redis de nonces e idempotencia.

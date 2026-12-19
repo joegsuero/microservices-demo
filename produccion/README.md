@@ -28,6 +28,18 @@ encontrado está en [`../HALLAZGOS_PRODUCCION.md`](../HALLAZGOS_PRODUCCION.md).
 | `scripts/` | `secretos.py` (genera y rota secretos), `componer.py` (genera `docker-compose.yml`), `ruedas.sh` (imagen sin red) |
 | `tests/sistema/` | 25 pruebas contra la pila levantada: flujo, concurrencia, resiliencia, seguridad |
 
+## Lo que pone el framework
+
+Desde la versión con los ADR-047 a ADR-053, cuatro cosas que aquí se
+escribían a mano las da `remote-framework`:
+
+| Qué | Dónde | Antes |
+|:--|:--|:--|
+| El JWT del usuario | `pasarela/seguridad.py`: `bearer(secret=..., issuer=..., audience=...)`, con `aud` en los tokens que emite | verificación propia con PyJWT |
+| Las tablas | `table_for(Contrato.Recurso, metadata)` en cada `dominio.py`, con los dígitos y lo único en `types=` y `unique=` | cuatro `sa.Table` que repetían cada campo |
+| Lista para tráfico | `/api/_ready` (inventario: `/_ready`), que pregunta a la tabla y a Redis; la pasarela, solo a su Redis | un `select 1` por servicio, y la pasarela preguntando a los otros cuatro |
+| Registros JSON | `comun/registro.py`: `ContextFilter` y `JsonFormatter`, con `extra={'data': ...}` | un formateador propio |
+
 ## Levantarlo
 
 Hace falta Docker con Compose.

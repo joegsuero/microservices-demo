@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from flask import Flask, jsonify
+from flask import Flask
 
 from mercado.comun import bd
 from mercado.comun.configuracion import configurar
@@ -25,14 +25,5 @@ app.register_blueprint(
                                                        bd.MotorPerezoso())},
                        authenticate=signed(), hooks=HOOKS, actions=ACCIONES),
     url_prefix='/api')
-
-
-@app.get('/salud/listo')
-def listo():
-    import sqlalchemy as sa
-    try:
-        with bd.motor().connect() as conexion:
-            conexion.execute(sa.text('select 1'))
-    except Exception as error:
-        return jsonify(listo=False, motivo=type(error).__name__), 503
-    return jsonify(listo=True)
+# Lista para tráfico: `/api/_ready`, del framework (ADR-048), que pregunta a la
+# tabla y al Redis de nonces e idempotencia.

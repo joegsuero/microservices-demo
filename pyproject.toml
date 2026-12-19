@@ -8,10 +8,10 @@ version = "0.1.0"
 description = "Una tienda de cuatro microservicios (Django, FastAPI, Flask) que se hablan por HTTP y gRPC con remote_framework."
 requires-python = ">=3.10"
 dependencies = [
-    # El framework, con las correcciones de HALLAZGOS.md (rama
-    # claude/hallazgos-microservicios, commit 955aa62; el paquete se llama remote-framework desde
-    # el 2026-12-15). Antes: 0efc5a5, ed6071b, a427184, a7faee0.
-    "remote-framework[django,server,fastapi,sqlalchemy,grpc] @ git+https://github.com/joegsuero/remote-framework@955aa62e4b0dcfef57eb2db667ccfdb380137c86",
+    # El framework, fijado a un commit de master: el de las mejoras para la
+    # primera versión de producción (ADR-047 a ADR-053). Antes: 955aa62, 0efc5a5,
+    # ed6071b, a427184, a7faee0.
+    "remote-framework[django,server,fastapi,sqlalchemy,grpc] @ git+https://github.com/joegsuero/remote-framework@d01a5a31f71818234fbf395c47ccc2cf5f5ca2ad",
     "flask>=3.0",
     "uvicorn>=0.30",
     "requests>=2.31",

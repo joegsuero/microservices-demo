@@ -175,7 +175,7 @@ services:
       - firma-pedidos-cuentas
       - firma-notificaciones-cuentas
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/salud/listo', timeout=2).status != 200)"]
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/api/_ready', timeout=2).status != 200)"]
       interval: 3s
       retries: 40
     depends_on:
@@ -202,7 +202,7 @@ services:
       - firma-pasarela-catalogo
       - firma-pedidos-catalogo
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/salud/listo', timeout=2).status != 200)"]
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/api/_ready', timeout=2).status != 200)"]
       interval: 3s
       retries: 40
     depends_on:
@@ -229,7 +229,7 @@ services:
       - firma-pasarela-inventario
       - firma-pedidos-inventario
     healthcheck:
-      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/_ready', timeout=2).status != 200)"]
       interval: 3s
       retries: 40
     depends_on:
@@ -283,7 +283,7 @@ services:
       - redis-url
       - firma-pedidos-pagos
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/salud/listo', timeout=2).status != 200)"]
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/api/_ready', timeout=2).status != 200)"]
       interval: 3s
       retries: 40
     depends_on:
@@ -314,7 +314,7 @@ services:
       - firma-pasarela-pedidos
       - firma-notificaciones-pedidos
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/salud/listo', timeout=2).status != 200)"]
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/api/_ready', timeout=2).status != 200)"]
       interval: 3s
       retries: 40
     depends_on:
