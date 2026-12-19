@@ -36,7 +36,7 @@ def _conciliar() -> None:
     with app.app_context(), bd.motor().connect() as conexion:
         n = conciliar_cobros(conexion, segundos=EDAD_S)
     if n:
-        logger.warning('cobros huérfanos reembolsados', extra={'datos': {'n': n}})
+        logger.warning('cobros huérfanos reembolsados', extra={'data': {'n': n}})
 
 
 def main() -> None:
@@ -59,7 +59,7 @@ def main() -> None:
             with bd.motor().begin() as conexion:
                 n = publicar_pendientes(conexion, lambda e: cliente.lpush(COLA, e))
             if n:
-                logger.info('eventos publicados', extra={'datos': {'n': n}})
+                logger.info('eventos publicados', extra={'data': {'n': n}})
                 continue
         except Exception:
             logger.exception('no se pudo publicar; se reintenta')

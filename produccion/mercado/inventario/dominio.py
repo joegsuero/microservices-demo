@@ -6,19 +6,18 @@ from datetime import datetime, timezone
 
 import sqlalchemy as sa
 from remote_framework.handler import InvalidInput
+from remote_framework.sqlalchemy_store import table_for
 
 from mercado.comun import bd
+from mercado.contratos import Inventario
 
 metadata = sa.MetaData()
-existencias = sa.Table(
-    'existencias', metadata,
-    sa.Column('sku', sa.String(32), primary_key=True),
-    sa.Column('cantidad', sa.Integer, nullable=False),
-    sa.Column('reservada', sa.Integer, nullable=False, server_default='0'),
-    sa.Column('actualizado', sa.DateTime(timezone=True), nullable=False),
-    sa.CheckConstraint('cantidad >= 0', name='cantidad_no_negativa'),
-    sa.CheckConstraint('reservada >= 0 AND reservada <= cantidad', name='reserva_valida'),
-)
+# Declarada desde el contrato (ADR-053). Lo que la base de datos garantiza
+# además, aunque dos acciones lleguen a la vez, va en sus restricciones.
+existencias = table_for(Inventario.Existencia, metadata)
+existencias.append_constraint(sa.CheckConstraint('cantidad >= 0', name='cantidad_no_negativa'))
+existencias.append_constraint(
+    sa.CheckConstraint('reservada >= 0 AND reservada <= cantidad', name='reserva_valida'))
 
 
 def _ahora():
@@ -65,6 +64,7 @@ HOOKS = {'Existencia': {'create': al_crear, 'update': al_cambiar}}
 
 
 def store():
-    from mercado.contratos import Inventario
     from remote_framework.sqlalchemy_store import SQLAlchemyStore
+
+    from mercado.contratos import Inventario
     return SQLAlchemyStore(Inventario.Existencia, existencias, bd.MotorPerezoso())

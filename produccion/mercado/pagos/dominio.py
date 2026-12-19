@@ -10,23 +10,16 @@ from decimal import Decimal
 
 import sqlalchemy as sa
 from remote_framework.handler import DependencyFailed, InvalidInput
+from remote_framework.sqlalchemy_store import table_for
 
 from mercado.comun import caos
+from mercado.contratos import Pagos
 
 logger = logging.getLogger('pagos')
 
 metadata = sa.MetaData()
-cobros = sa.Table(
-    'cobros', metadata,
-    sa.Column('id', sa.Integer, primary_key=True, autoincrement=True),
-    sa.Column('pedido', sa.String(64), nullable=False, index=True),
-    sa.Column('cliente', sa.Integer, nullable=False, index=True),
-    sa.Column('importe', sa.Numeric(12, 2), nullable=False),
-    sa.Column('moneda', sa.String(3), nullable=False),
-    sa.Column('estado', sa.String(12), nullable=False),
-    sa.Column('autorizacion', sa.String(64), nullable=False),
-    sa.Column('creado', sa.DateTime(timezone=True), nullable=False),
-)
+# Declarada desde el contrato (ADR-053), con los dígitos del importe.
+cobros = table_for(Pagos.Cobro, metadata, types={'importe': sa.Numeric(12, 2)})
 
 
 class ProveedorCaido(Exception):
@@ -47,7 +40,7 @@ def al_crear(valores):
     except ProveedorCaido as error:
         # Un 503 para quien llama: no es un error suyo ni un 500 nuestro.
         raise DependencyFailed(503, 'la pasarela de pago no contesta') from error
-    logger.info('cobro autorizado', extra={'datos': {'pedido': valores['pedido'],
+    logger.info('cobro autorizado', extra={'data': {'pedido': valores['pedido'],
                                                       'importe': str(valores['importe'])}})
     return dict(valores, autorizacion=autorizacion, creado=datetime.now(timezone.utc))
 
@@ -56,7 +49,7 @@ def reembolsar(registro):
     if registro['estado'] == 'reembolsado':
         return None
     caos.quizas_fallar('pagos-reembolso', ProveedorCaido)
-    logger.info('cobro reembolsado', extra={'datos': {'cobro': registro['id']}})
+    logger.info('cobro reembolsado', extra={'data': {'cobro': registro['id']}})
     return {'estado': 'reembolsado'}
 
 

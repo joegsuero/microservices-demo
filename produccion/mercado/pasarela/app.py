@@ -8,6 +8,7 @@ pedidos con los clientes asíncronos del framework.
 
 from __future__ import annotations
 
+import functools
 import logging
 from contextlib import asynccontextmanager
 from typing import Literal, Optional
@@ -15,7 +16,6 @@ from typing import Literal, Optional
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from remote_framework.asgi import RemoteDeadlineMiddleware
-from remote_framework.concurrency import gather
 from remote_framework.exceptions import ObjectDoesNotExist
 from remote_framework.fastapi import close_clients, install_error_handlers, remote_client
 
@@ -191,18 +191,26 @@ async def vivo():
     return {'vivo': True}
 
 
-@app.get('/salud/listo')
-async def listo(c=Depends(cuentas), cat=Depends(catalogo), inv=Depends(inventario),
-                p=Depends(pedidos)):
-    nombres = ('cuentas', 'catalogo', 'inventario', 'pedidos')
+@functools.cache
+def _idempotencia():
+    """El almacén de claves de la pasarela, el mismo cliente de Redis en cada sondeo."""
+    from remote_framework.config import instance_from_setting
+    return instance_from_setting('REMOTE_MODEL_IDEMPOTENCY_STORE')
 
-    async def uno(cliente):
-        try:
-            await cliente.aping()
-            return True
-        except Exception:
-            return False
-    estados = dict(zip(nombres, await gather(*(uno(x) for x in (c, cat, inv, p)))))
-    if not all(estados.values()):
-        raise HTTPException(503, estados)
-    return estados
+
+@app.get('/salud/listo')
+def listo():
+    """Lista para tráfico: su Redis (nonces y claves de idempotencia) contesta.
+
+    Solo lo suyo. Antes preguntaba a los cuatro servicios, y si caía uno el
+    balanceador sacaba también a la pasarela, que aún podía servir el resto
+    (ADR-048 del framework). Lo que falte de otro servicio ya se responde con
+    503 y `X-Remote-Dependency: failed` en la ruta que lo necesita.
+    """
+    try:
+        listo = _idempotencia().ready()
+    except Exception as error:
+        raise HTTPException(503, {'listo': False, 'motivo': type(error).__name__})
+    if not listo:
+        raise HTTPException(503, {'listo': False})
+    return {'listo': True}

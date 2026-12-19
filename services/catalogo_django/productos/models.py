@@ -13,7 +13,7 @@ acciones son métodos: `existencia.reservar(cantidad=2)`.
 """
 
 from django.db import models
-from remote_framework.models import RemoteModel
+from remote_framework.django import RemoteModel
 
 from contratos import Inventario
 

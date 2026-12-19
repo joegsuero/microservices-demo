@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
-import uuid
 import logging
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -13,27 +13,17 @@ from remote_framework.concurrency import capture
 from remote_framework.exceptions import RemoteNotFound
 from remote_framework.flask import remote_client
 from remote_framework.handler import InvalidInput
-from remote_framework.sqlalchemy_store import SQLAlchemyStore
+from remote_framework.sqlalchemy_store import SQLAlchemyStore, table_for
 
-from mercado.contratos import Catalogo, Cuentas, Inventario, Pagos
+from mercado.contratos import Catalogo, Cuentas, Inventario, Pagos, Pedidos
 
 logger = logging.getLogger('pedidos')
 
 metadata = sa.MetaData()
-pedidos = sa.Table(
-    'pedidos', metadata,
-    sa.Column('id', sa.Integer, primary_key=True, autoincrement=True),
-    sa.Column('referencia', sa.String(64), nullable=False, unique=True),
-    sa.Column('cliente', sa.Integer, nullable=False, index=True),
-    sa.Column('lineas', sa.JSON, nullable=False),
-    sa.Column('detalle', sa.JSON, nullable=False),
-    sa.Column('total', sa.Numeric(12, 2), nullable=False),
-    sa.Column('moneda', sa.String(3), nullable=False),
-    sa.Column('estado', sa.String(12), nullable=False),
-    sa.Column('cobro', sa.Integer, nullable=False),
-    sa.Column('motivo_cancelacion', sa.String(200), nullable=False),
-    sa.Column('creado', sa.DateTime(timezone=True), nullable=False),
-)
+# Declarada desde el contrato (ADR-053). La referencia es única: de ella salen
+# las claves de idempotencia de una compra.
+pedidos = table_for(Pedidos.Pedido, metadata, unique=['referencia'],
+                    types={'total': sa.Numeric(12, 2)})
 
 #: Bandeja de salida (patrón outbox): el evento se escribe en la misma
 #: transacción que el pedido, y `relevo.py` lo publica después. Sin esto, un
@@ -176,11 +166,11 @@ def al_crear(valores):
                    _evento=_evento('pedido_confirmado', referencia=ref))
     except BaseException:
         logger.warning('alta de pedido fallida; se compensa',
-                       extra={'datos': {'referencia': ref, 'reservadas': len(reservadas),
+                       extra={'data': {'referencia': ref, 'reservadas': len(reservadas),
                                         'cobrado': cobro is not None}})
         _compensar(intento, ref, reservadas, cobro)
         raise
-    logger.info('pedido confirmado', extra={'datos': {'referencia': ref, 'total': str(total)}})
+    logger.info('pedido confirmado', extra={'data': {'referencia': ref, 'total': str(total)}})
 
 
 def _compensar(intento, ref, reservadas, cobro):
@@ -196,13 +186,13 @@ def _compensar(intento, ref, reservadas, cobro):
             cobros = list(pagos().Cobro.objects.filter(pedido=ref, estado='autorizado'))
         except Exception:
             logger.exception('no se pudo buscar el cobro; queda para conciliación',
-                             extra={'datos': {'referencia': ref}})
+                             extra={'data': {'referencia': ref}})
     for c in cobros:
         try:
             pagos().Cobro.reembolsar(c.id, idempotency_key=f'{intento}-reembolso-{c.id}')
         except Exception:
             logger.exception('no se pudo reembolsar; queda para conciliación',
-                             extra={'datos': {'referencia': ref, 'cobro': c.id}})
+                             extra={'data': {'referencia': ref, 'cobro': c.id}})
     for r in reservadas:
         try:
             inventario().Existencia.liberar(r['sku'], cantidad=r['cantidad'], pedido=ref,
@@ -211,7 +201,7 @@ def _compensar(intento, ref, reservadas, cobro):
             # Sin registro de reservas por pedido en inventario, esto no se
             # puede conciliar después: es la fuga que el framework no evita (P-13).
             logger.exception('no se pudo liberar; stock retenido',
-                             extra={'datos': {'referencia': ref, 'sku': r['sku']}})
+                             extra={'data': {'referencia': ref, 'sku': r['sku']}})
 
 
 def conciliar_cobros(conexion, segundos: float = 120) -> int:
@@ -229,7 +219,7 @@ def conciliar_cobros(conexion, segundos: float = 120) -> int:
         if c.pedido in vivos or c.creado > limite:
             continue
         pagos().Cobro.reembolsar(c.id, idempotency_key=f'conciliacion-{c.id}')
-        logger.warning('cobro huérfano reembolsado', extra={'datos': {'cobro': c.id,
+        logger.warning('cobro huérfano reembolsado', extra={'data': {'cobro': c.id,
                                                                      'referencia': c.pedido}})
         hechos += 1
     return hechos

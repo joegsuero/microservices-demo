@@ -57,7 +57,7 @@ def atender(evento: dict) -> None:
         pedido = Pedido.objects.get(pk=datos['pedido'])
         cliente = Cliente.objects.get(pk=pedido.cliente)
         if not cliente.acepta_correos:
-            logger.info('cliente sin correos', extra={'datos': {'evento': evento['id']}})
+            logger.info('cliente sin correos', extra={'data': {'evento': evento['id']}})
             return
         if evento['tipo'] == 'pedido_confirmado':
             asunto = f'Pedido {pedido.id} confirmado'
@@ -67,10 +67,10 @@ def atender(evento: dict) -> None:
             asunto = f'Pedido {pedido.id} cancelado'
             cuerpo = f'Hola {cliente.saludo()}, cancelamos tu pedido. Motivo: {pedido.motivo_cancelacion}\n'
         else:
-            logger.info('evento ignorado', extra={'datos': {'tipo': evento['tipo']}})
+            logger.info('evento ignorado', extra={'data': {'tipo': evento['tipo']}})
             return
         _correo(cliente.email, asunto, cuerpo)
-        logger.info('correo enviado', extra={'datos': {'evento': evento['id'],
+        logger.info('correo enviado', extra={'data': {'evento': evento['id'],
                                                        'pedido': pedido.id}})
 
 
@@ -102,12 +102,12 @@ def main() -> None:
         except (RemoteModelException, OSError) as error:
             evento['intentos'] = evento.get('intentos', 0) + 1
             destino = MUERTOS if evento['intentos'] >= INTENTOS else COLA
-            logger.warning('evento fallido', extra={'datos': {
+            logger.warning('evento fallido', extra={'data': {
                 'evento': evento['id'], 'intentos': evento['intentos'],
                 'error': type(error).__name__}})
             r.lpush(destino, json.dumps(evento))
         except Exception:
-            logger.exception('evento inválido', extra={'datos': {'evento': evento.get('id')}})
+            logger.exception('evento inválido', extra={'data': {'evento': evento.get('id')}})
             r.lpush(MUERTOS, crudo)
         r.lrem(EN_CURSO, 1, crudo)
 

@@ -1,5 +1,5 @@
 # Lo que instala la imagen de Mercado. El framework va fijado a un commit de master.
-remote-framework[django,server,fastapi,sqlalchemy,grpc,flask,redis,otel] @ git+https://github.com/joegsuero/remote-framework@45d051bf24308b5132ac5f22b1fcfda2a668a865
+remote-framework[django,server,fastapi,sqlalchemy,grpc,flask,redis,otel] @ git+https://github.com/joegsuero/remote-framework@d01a5a31f71818234fbf395c47ccc2cf5f5ca2ad
 djangorestframework>=3.15
 psycopg[binary]>=3.2
 gunicorn>=23
