@@ -20,7 +20,7 @@ configure_service('catalog')
 app = FastAPI(title='catalog', docs_url='/api/docs', openapi_url='/api/openapi.json')
 app.include_router(
     contract_router(Catalog, {'Product': SQLAlchemyStore(Catalog.Product, products,
-                                                         db.LazyEngine())},
+                                                         db.engine())},
                     hooks=HOOKS, dependencies=[Depends(signed())]),
     prefix='/api')
 # Ready for traffic: `/api/_ready`, from the framework, which checks the table

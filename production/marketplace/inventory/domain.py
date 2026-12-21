@@ -67,4 +67,4 @@ def store():
     from remote_framework.sqlalchemy_store import SQLAlchemyStore
 
     from marketplace.contracts import Inventory
-    return SQLAlchemyStore(Inventory.Stock, stock, db.LazyEngine())
+    return SQLAlchemyStore(Inventory.Stock, stock, db.engine())

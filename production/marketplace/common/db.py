@@ -4,10 +4,13 @@
     MARKETPLACE_DB_PASSWORD_FILE   the secret's file (/run/secrets/...)
     MARKETPLACE_DB_URL             or the whole URL (tests: sqlite:///...)
 
-The engine is created the first time it is asked for, not on import:
-gunicorn imports the app in the master and then forks, and a connection pool
-opened before the fork is shared between workers, which is how two processes
-end up writing to the same socket.
+`engine()` returns a real SQLAlchemy engine, which the framework's stores
+require. Creating it opens no connection, so building it on import is fine.
+What must not happen is a forked worker reusing a connection its parent
+opened (gunicorn with `--preload`, `multiprocessing`): two processes would
+then write to the same socket. So after a fork the child drops the inherited
+pool without closing its connections, as SQLAlchemy recommends, and opens
+its own.
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ import threading
 
 import sqlalchemy as sa
 
-_engines: dict[str, sa.Engine] = {}
+_engine: sa.Engine | None = None
 _lock = threading.Lock()
 
 
@@ -32,25 +35,25 @@ def url() -> sa.URL | str:
 
 
 def engine() -> sa.Engine:
-    pid = str(os.getpid())
+    """The process's engine, created on first use."""
+    global _engine
     with _lock:
-        if pid not in _engines:
+        if _engine is None:
             target = url()
             if str(target).startswith('sqlite'):
-                _engines[pid] = sa.create_engine(target,
-                                                 connect_args={'check_same_thread': False})
+                _engine = sa.create_engine(target, connect_args={'check_same_thread': False})
             else:
-                _engines[pid] = sa.create_engine(target, pool_size=5, max_overflow=5,
-                                                 pool_pre_ping=True, pool_recycle=1800)
-        return _engines[pid]
+                _engine = sa.create_engine(target, pool_size=5, max_overflow=5,
+                                           pool_pre_ping=True, pool_recycle=1800)
+        return _engine
 
 
-class LazyEngine:
-    """Behaves like the engine, but creates it on first use (in the worker, not the master).
+def _after_fork_in_child() -> None:
+    # The parent's connections stay open for the parent; the child starts an empty pool.
+    global _lock
+    _lock = threading.Lock()   # a lock held by another thread at the fork would never be released
+    if _engine is not None:
+        _engine.dispose(close=False)
 
-    `SQLAlchemyStore` takes an engine when it is built, and the adapter is
-    built when the app is imported, in the gunicorn master.
-    """
 
-    def __getattr__(self, name):
-        return getattr(engine(), name)
+os.register_at_fork(after_in_child=_after_fork_in_child)
