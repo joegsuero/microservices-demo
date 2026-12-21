@@ -1,17 +1,21 @@
 # microservices-demo
 
-A shop made of four microservices written with three Python web frameworks,
-which talk to each other over **HTTP or gRPC** through
+Python microservices that talk to each other over **HTTP or gRPC** through
 [remote-framework](https://github.com/joegsuero/remote-framework)
-(package `remote-framework`, imported as `remote_framework`). It has two jobs:
-showing how a system is built with the framework and, above all, putting the
-framework to the test. What it found, and what became of each finding, is in
-**[FINDINGS.md](FINDINGS.md)**.
+(package `remote-framework`, imported as `remote_framework`). There are two
+ways in, depending on what you want to see:
 
-Separately, [`production/`](production/) is a seven-service system set up as it
-would be for production (Postgres, Redis, a signing key per pair of services,
-deadlines, traces, secrets in files) to see what the framework still lacks.
-What it taught is in **[PRODUCTION_FINDINGS.md](PRODUCTION_FINDINGS.md)**.
+| | [The shop](#the-shop-a-quick-start) | [The marketplace](production/) |
+|:--|:--|:--|
+| What it is | 4 services in Django, Flask and FastAPI | 7 services set up as for production |
+| What it shows | one contract shared by three frameworks, HTTP or gRPC per target | Postgres, Redis, signed calls per pair of services, deadlines, circuit breakers, an outbox, traces, JSON logs, secrets in files |
+| How it runs | `python shop.py`, no Docker | `docker compose up` |
+| Tests | 74, about 10 seconds | 25 system tests against the running stack, in CI on every push |
+
+Both also serve as the framework's test bench: what they found while
+putting remote-framework to the test is kept as [the story at the end](#how-the-framework-was-tested).
+
+## The shop: a quick start
 
 ![Architecture: a client calls the shop (FastAPI async, port 8000), which calls catalog (Django), orders (Flask) and inventory (FastAPI). Orders calls catalog for prices and inventory to reserve stock; catalog calls inventory for its low-stock report.](docs/diagrams/architecture.png)
 
@@ -21,7 +25,7 @@ reserves each line in the **inventory** (an action of the contract) and saves
 the order with what was charged. If a line can't be reserved, the lines
 already reserved are released. Cancelling releases every line.
 
-## How it's built
+### How it's built
 
 - **`contracts/`**: one `@service` per service, with its constraints
   (`Field(ge=0)`, `pattern=`), initial values, references and messages (an
@@ -40,10 +44,10 @@ already reserved are released. Cancelling releases every line.
   (`class Stock(RemoteModel, contract=Inventory.Stock)`), which goes through
   the same transport as the generated client.
 - **`common/`**: who is who (ports, keys, transport) and the seed data.
-- **`manual/`**: the same calls written by hand with `requests`, for comparison.
-- **`bench/`**: lines of code and latencies (`bench/RESULTS.md`).
+- **`manual/`** and **`bench/`**: the same calls written by hand, and what the
+  framework saves in lines and costs in latency (`bench/RESULTS.md`).
 
-## Running it
+### Running it
 
 Python 3.10 or later.
 
@@ -73,7 +77,7 @@ Data goes to `.data/` (SQLite) and is seeded the first time.
 which allows loopback). Under `internal` the services have to call each other
 by private IP (`SHOP_HOST_<SERVICE>`).
 
-## Tests
+### Tests
 
 ```bash
 pytest -q          # 74 tests, about 10 seconds
@@ -87,12 +91,45 @@ pytest -q          # 74 tests, about 10 seconds
 | `tests/test_manual.py` | The hand-written version and the framework version give the same result |
 | `tests/test_fixed_findings.py` | Pins the fix of every finding that can be checked |
 
-## Measuring
+### Measuring
 
 ```bash
 python bench/lines.py       # logical lines per piece
 python bench/measure.py     # latencies: by hand, framework over HTTP, framework over gRPC
 ```
+
+## The marketplace: a production system
+
+[`production/`](production/) is a shop behind a public API: a gateway with
+JWT for end users, and accounts, catalog, inventory, payments, orders and
+notifications behind it, each on the framework adapter that suits it
+(Django, FastAPI, Flask, gRPC, a worker). Orders runs a saga with
+compensation and an outbox; every call between services is signed for its
+pair and carries a deadline; secrets come from files.
+
+```bash
+cd production
+python scripts/make_secrets.py
+docker compose up -d --build
+pytest tests/system -q        # after: pip install -r requirements.txt pytest pytest-timeout requests
+```
+
+Its [README](production/README.md) explains the pieces, how to rotate a key
+and how to inject faults.
+
+## How the framework was tested
+
+The repo started as a way to break remote-framework. What each system
+found, how it was checked and what became of it in the framework is in two
+dated reports:
+
+- [docs/findings/FINDINGS.md](docs/findings/FINDINGS.md): the shop, against
+  the framework's first versions (H-01 to H-24).
+- [docs/findings/PRODUCTION_FINDINGS.md](docs/findings/PRODUCTION_FINDINGS.md):
+  the marketplace, the first time it ran as a production system (P-01 to P-25).
+
+`manual/` and `bench/` belong to that story: the same calls written by hand
+with `requests`, and the lines of code and latencies of both versions.
 
 ## The diagram
 

@@ -22,7 +22,7 @@ app = Flask(__name__)
 RemoteFramework(app)
 app.register_blueprint(
     contract_blueprint(Payments, {'Charge': SQLAlchemyStore(Payments.Charge, charges,
-                                                            db.LazyEngine())},
+                                                            db.engine())},
                        authenticate=signed(), hooks=HOOKS, actions=ACTIONS),
     url_prefix='/api')
 # Ready for traffic: `/api/_ready`, from the framework, which checks the table

@@ -2,7 +2,7 @@
 
 This test used to pin the faulty behaviour of the branch the demo used, so
 that it would fail once it was fixed. It was fixed: each test now pins the
-fix, with the number of its finding in FINDINGS.md.
+fix, with the number of its finding in docs/findings/FINDINGS.md.
 """
 
 import asyncio

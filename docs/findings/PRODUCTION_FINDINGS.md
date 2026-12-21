@@ -28,6 +28,17 @@ costs money or data today.
 > `test_slow_payments_runs_out_the_deadline_without_leaving_money_charged` now
 > checks the fixed behaviour of P-10: a 201 and no charge without an order.
 
+> **Status (2026-12-21).** The stack now runs in CI on every push
+> (`.github/workflows/production.yml`), and its 25 system tests pass there.
+> Bringing it up against the published framework took three fixes in the
+> demo itself: `SQLAlchemyStore` only accepts a real `Engine`, so
+> `common/db.py` now builds one and drops the inherited pool after a fork;
+> the slim image has no git, so it installs the framework from a source
+> archive; and the order hook's undo now runs under the framework's
+> `compensating()`. Without that last one, when payments was down its
+> retries spent the request's deadline, and the release that undoes the
+> reservation was refused before it was sent: one unit stayed reserved.
+
 ---
 
 ## 1. What was built

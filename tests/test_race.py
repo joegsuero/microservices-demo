@@ -2,7 +2,7 @@
 
 `ResourceHandler.act()` reads the record, calls the implementation and writes
 what it returns. Between the read and the write another request can read the
-same value. The demo found it (FINDINGS.md, H-09) and solved it with
+same value. The demo found it (docs/findings/FINDINGS.md, H-09) and solved it with
 `ConditionalStore`, a `SQLAlchemyStore` that only wrote if `reserved` was
 still the value read, plus a retry loop on its 409.
 

@@ -4,7 +4,7 @@ The gateway is the only thing exposed. It issues the token on sign-up or
 sign-in, and checks it with the framework's `bearer()`: algorithm fixed by the
 service, `exp`, `iss`, `aud` and `sub` required, and a 401 with
 `WWW-Authenticate`. It calls the services signing with its key; the user
-travels as `X-User-Id` (see P-14 in PRODUCTION_FINDINGS.md on what that
+travels as `X-User-Id` (see P-14 in docs/findings/PRODUCTION_FINDINGS.md on what that
 protects and what it doesn't).
 
 With an identity provider (Keycloak, Auth0) instead of our own tokens,

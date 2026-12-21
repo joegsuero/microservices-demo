@@ -18,5 +18,5 @@ One run, n = 300 per row (the full purchase, 60), all on loopback on the same ma
 
 The full purchase is now a one-line order taken down the multi-line path
 (an `id__in` query to the catalog, charged items in JSON). Compared on the
-same day with the previous demo and framework, see FINDINGS.md §0: the
+same day with the previous demo and framework, see docs/findings/FINDINGS.md §0: the
 machine was slower than when 16.7 and 12.6 ms were recorded.

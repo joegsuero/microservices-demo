@@ -6,7 +6,7 @@ the way they would be in production: the `internal` profile, one signing key
 per pair of services, a Postgres database per service, a shared Redis for
 nonces and idempotency, deadlines and circuit breakers, secrets in files,
 traces and JSON logs. It exists to find what the framework is missing; what
-it found is in [`../PRODUCTION_FINDINGS.md`](../PRODUCTION_FINDINGS.md).
+it found is in [`docs/findings/PRODUCTION_FINDINGS.md`](../docs/findings/PRODUCTION_FINDINGS.md).
 
 ```
  user ──JWT──▶ gateway (FastAPI async) :8080
@@ -68,7 +68,7 @@ With the stack up:
 ## Testing it
 
 ```sh
-pip install -r requirements.txt pytest requests   # the security tests import the services
+pip install -r requirements.txt pytest pytest-timeout requests   # the security tests import the services
 pytest tests/system -q
 ```
 
