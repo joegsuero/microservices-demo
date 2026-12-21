@@ -3,40 +3,40 @@ import sys
 
 import pytest
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, RAIZ)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
 
 from remote_framework import configure  # noqa: E402
 
-from comun import topologia  # noqa: E402
+from common import topology  # noqa: E402
 
-# Este proceso hace de "tienda" cuando llama directo a un servicio.
+# This process plays the "shop" when it calls a service directly.
 configure(REMOTE_MODEL_SECURITY_PROFILE='dev',
-          REMOTE_SERVICES=topologia.servicios_remotos(
-              'tienda', ['catalogo', 'inventario', 'pedidos']))
+          REMOTE_SERVICES=topology.remote_services(
+              'shop', ['catalog', 'inventory', 'orders']))
 
 
 @pytest.fixture(scope='session', params=['http', 'grpc'])
-def malla(request, tmp_path_factory):
-    """La tienda entera arrancada; los servicios se llaman entre sí por `param`."""
-    from tienda import Malla
-    datos = tmp_path_factory.mktemp(f'malla-{request.param}')
-    with Malla(request.param, datos=str(datos)) as m:
-        m.transporte = request.param
+def mesh(request, tmp_path_factory):
+    """The whole shop running; the services call each other over `param`."""
+    from shop import Mesh
+    data = tmp_path_factory.mktemp(f'mesh-{request.param}')
+    with Mesh(request.param, data=str(data)) as m:
+        m.transport = request.param
         yield m
 
 
 @pytest.fixture
-def tienda():
+def shop():
     import requests
 
-    class Tienda:
+    class Shop:
         base = 'http://127.0.0.1:8000'
 
-        def get(self, ruta, **kw):
-            return requests.get(self.base + ruta, timeout=15, **kw)
+        def get(self, path, **kw):
+            return requests.get(self.base + path, timeout=15, **kw)
 
-        def post(self, ruta, json=None):
-            return requests.post(self.base + ruta, json=json or {}, timeout=15)
+        def post(self, path, json=None):
+            return requests.post(self.base + path, json=json or {}, timeout=15)
 
-    return Tienda()
+    return Shop()

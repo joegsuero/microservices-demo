@@ -5,13 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "microservices-demo"
 version = "0.1.0"
-description = "Una tienda de cuatro microservicios (Django, FastAPI, Flask) que se hablan por HTTP y gRPC con remote_framework."
+description = "A four-microservice shop (Django, FastAPI, Flask) whose services talk over HTTP and gRPC with remote_framework."
 requires-python = ">=3.10"
 dependencies = [
-    # El framework, fijado a un commit de master: el de las mejoras para la
-    # primera versión de producción (ADR-047 a ADR-053). Antes: 955aa62, 0efc5a5,
-    # ed6071b, a427184, a7faee0.
-    "remote-framework[django,server,fastapi,sqlalchemy,grpc] @ git+https://github.com/joegsuero/remote-framework@d01a5a31f71818234fbf395c47ccc2cf5f5ca2ad",
+    # The framework, pinned to a commit of its master branch until 0.5.0 is on PyPI.
+    "remote-framework[django,server,fastapi,sqlalchemy,grpc] @ git+https://github.com/joegsuero/remote-framework@5774a5f2f7aed444a4073cc6053aafb149c2f58d",
     "flask>=3.0",
     "uvicorn>=0.30",
     "requests>=2.31",
@@ -32,8 +30,14 @@ select = ["E", "F", "W", "I", "UP", "B", "C4"]
 ignore = ["B904"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["comun", "contratos", "services", "manual", "tienda"]
+known-first-party = ["common", "contracts", "services", "manual", "shop", "marketplace"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["E402"]
-"contratos/*" = ["UP037", "F821"]   # las acciones se anotan con el nombre del recurso entre comillas
+"contracts/*" = ["UP037", "F821"]   # actions are annotated with the resource name in quotes
+"production/marketplace/contracts/*" = ["UP037", "F821"]
+"production/scripts/compose.py" = ["E501"]   # docker-compose YAML written out as is
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency injection is declared in parameter defaults.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header"]

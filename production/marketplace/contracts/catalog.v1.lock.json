@@ -1,0 +1,79 @@
+{
+  "format": 1,
+  "messages": {
+    "CreateProductRequest": {
+      "fields": 2,
+      "values": 1
+    },
+    "Empty": {},
+    "GetProductRequest": {
+      "pk": 1
+    },
+    "ListProductRequest": {
+      "active": 23,
+      "active__in": 24,
+      "category": 7,
+      "category__in": 8,
+      "currency": 19,
+      "currency__in": 20,
+      "exclude__active": 25,
+      "exclude__active__in": 26,
+      "exclude__category": 9,
+      "exclude__category__in": 10,
+      "exclude__currency": 21,
+      "exclude__currency__in": 22,
+      "exclude__id__in": 2,
+      "exclude__price__gt": 15,
+      "exclude__price__gte": 16,
+      "exclude__price__lt": 17,
+      "exclude__price__lte": 18,
+      "exclude__sku": 5,
+      "exclude__sku__in": 6,
+      "id__in": 1,
+      "limit": 27,
+      "offset": 28,
+      "ordering": 29,
+      "price__gt": 11,
+      "price__gte": 12,
+      "price__lt": 13,
+      "price__lte": 14,
+      "search": 30,
+      "sku": 3,
+      "sku__in": 4
+    },
+    "Product": {
+      "active": 8,
+      "category": 5,
+      "currency": 7,
+      "description": 4,
+      "id": 1,
+      "name": 3,
+      "price": 6,
+      "sku": 2,
+      "updated": 9
+    },
+    "ProductInput": {
+      "active": 8,
+      "category": 5,
+      "currency": 7,
+      "description": 4,
+      "id": 1,
+      "name": 3,
+      "price": 6,
+      "sku": 2
+    },
+    "ProductPage": {
+      "count": 1,
+      "results": 2
+    },
+    "UpdateProductRequest": {
+      "fields": 3,
+      "partial": 4,
+      "pk": 1,
+      "values": 2
+    }
+  },
+  "reserved": {},
+  "service": "catalog",
+  "version": "v1"
+}

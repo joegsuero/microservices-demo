@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "idempotent": [
+    "Charge.refund"
+  ],
+  "messages": {
+    "Charge": {
+      "amount": 4,
+      "authorization": 7,
+      "created": 8,
+      "currency": 5,
+      "customer": 3,
+      "id": 1,
+      "order": 2,
+      "status": 6
+    },
+    "ChargeInput": {
+      "amount": 4,
+      "currency": 5,
+      "customer": 3,
+      "id": 1,
+      "order": 2
+    },
+    "ChargePage": {
+      "count": 1,
+      "results": 2
+    },
+    "CreateChargeRequest": {
+      "fields": 2,
+      "values": 1
+    },
+    "Empty": {},
+    "GetChargeRequest": {
+      "pk": 1
+    },
+    "ListChargeRequest": {
+      "customer": 5,
+      "customer__in": 6,
+      "exclude__customer": 7,
+      "exclude__customer__in": 8,
+      "exclude__order": 3,
+      "exclude__order__in": 4,
+      "exclude__status": 11,
+      "exclude__status__in": 12,
+      "limit": 13,
+      "offset": 14,
+      "order": 1,
+      "order__in": 2,
+      "ordering": 15,
+      "status": 9,
+      "status__in": 10
+    },
+    "RefundChargeRequest": {
+      "pk": 1
+    }
+  },
+  "reserved": {},
+  "service": "payments",
+  "version": "v1"
+}

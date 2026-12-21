@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "messages": {
+    "Address": {
+      "city": 2,
+      "country": 4,
+      "postal_code": 3,
+      "street": 1
+    },
+    "AuthenticateCustomerRequest": {
+      "password": 2,
+      "pk": 1
+    },
+    "CreateCustomerRequest": {
+      "fields": 2,
+      "values": 1
+    },
+    "Customer": {
+      "accepts_emails": 5,
+      "addresses": 4,
+      "created": 6,
+      "email": 2,
+      "id": 1,
+      "name": 3
+    },
+    "CustomerInput": {
+      "accepts_emails": 5,
+      "addresses": 4,
+      "email": 2,
+      "id": 1,
+      "name": 3
+    },
+    "CustomerPage": {
+      "count": 1,
+      "results": 2
+    },
+    "Empty": {},
+    "GetCustomerRequest": {
+      "pk": 1
+    },
+    "ListCustomerRequest": {
+      "email": 1,
+      "email__in": 2,
+      "exclude__email": 3,
+      "exclude__email__in": 4,
+      "limit": 5,
+      "offset": 6,
+      "ordering": 7
+    },
+    "Session": {
+      "valid": 1
+    },
+    "SetPasswordCustomerRequest": {
+      "password": 2,
+      "pk": 1
+    },
+    "UpdateCustomerRequest": {
+      "fields": 3,
+      "partial": 4,
+      "pk": 1,
+      "values": 2
+    }
+  },
+  "reserved": {},
+  "service": "accounts",
+  "version": "v1"
+}

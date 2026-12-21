@@ -1,0 +1,191 @@
+"""Orders: Flask + SQLAlchemy. Orchestrates catalog (Django) and inventory (FastAPI).
+
+    python -m services.orders_flask.app
+
+Creating an order is a create hook (`on_create`):
+
+1. ask the catalog for the products of every line, in one query
+   (price, SKU, whether it is active);
+2. reserve each line in the inventory (`reserve` action, with one
+   idempotency key per line); if one fails, release the ones already reserved;
+3. save the order with its charged items; if that fails, release them all
+   (compensation, after the hook's `yield`).
+
+Cancelling (`cancel` action, idempotent) releases each line.
+
+The `Orders` contract is served with the framework's WSGI door under `/api`,
+next to Flask's own routes; and over gRPC with the framework's `grpc_server`.
+"""
+
+import logging
+import os
+import threading
+import uuid
+from datetime import datetime, timezone
+
+import sqlalchemy as sa
+from flask import Flask, jsonify
+from remote_framework import configure
+from remote_framework.client import client
+from remote_framework.handler import InvalidInput
+from remote_framework.serving import signed
+from remote_framework.sqlalchemy_store import SQLAlchemyStore
+from remote_framework.wsgi import wsgi_app
+from werkzeug.middleware.dispatcher import DispatcherMiddleware
+
+from common import topology
+from contracts import Catalog, Inventory, Orders
+
+logger = logging.getLogger('orders')
+
+KEYS = topology.incoming_keys('orders')
+configure(REMOTE_MODEL_SECURITY_PROFILE=topology.profile(),
+          REMOTE_MODEL_SIGNING_KEYS=KEYS,
+          REMOTE_MODEL_DEADLINE=10,
+          REMOTE_SERVICES=topology.remote_services('orders', ['catalog', 'inventory']))
+
+
+# --- the clients of the other services ---------------------------------------------
+
+_clients = {}
+_lock = threading.Lock()
+
+
+def remote(contract):
+    """One per service and process: each backend has its own connection pool."""
+    with _lock:
+        if contract not in _clients:
+            _clients[contract] = client(contract)
+        return _clients[contract]
+
+
+# --- storage -----------------------------------------------------------------------
+
+metadata = sa.MetaData()
+orders = sa.Table(
+    'orders', metadata,
+    sa.Column('id', sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column('customer', sa.String(80), nullable=False),
+    # The lines, as asked for and as charged, in JSON with their wire shape.
+    sa.Column('lines', sa.JSON, nullable=False),
+    sa.Column('items', sa.JSON, nullable=False),
+    sa.Column('total', sa.Numeric(12, 2), nullable=False),
+    sa.Column('status', sa.String(12), nullable=False),
+    sa.Column('cancel_reason', sa.String(200), nullable=False),
+    sa.Column('created', sa.DateTime(timezone=True), nullable=False),
+)
+
+
+def on_create(values):
+    """Creating an order, between the contract's validation and the table (hook).
+
+    What used to be a `SQLAlchemyStore` with `create` overridden (H-06), a
+    retry loop on the inventory's 409 (H-09) and a hand-written translation
+    of every remote error (H-18). The contract has already rejected a line
+    whose quantity is not positive, naming which one (H-08, H-05); catalog or
+    inventory errors not caught here are answered on their own: their 400
+    field by field, 503 if the service doesn't answer.
+    """
+    lines = values['lines']
+    if not lines:
+        raise InvalidInput({'lines': ['an order needs at least one line']})
+    ids = [line['product'] for line in lines]
+    repeated = sorted({i for i in ids if ids.count(i) > 1})
+    if repeated:
+        raise InvalidInput({'lines': [f'product {i} is in more than one line'
+                                      for i in repeated]})
+    products = {p.id: p for p in remote(Catalog).Product.objects.filter(id__in=ids)}
+    problems = [f'line {n}: product {i} does not exist' if i not in products else
+                f'line {n}: {products[i].name} is discontinued'
+                for n, i in enumerate(ids, 1)
+                if i not in products or not products[i].active]
+    if problems:
+        raise InvalidInput({'lines': problems})
+
+    # One key per create and line: if the answer to a reservation is lost,
+    # the client retries it and the inventory answers the same reservation
+    # without repeating it (H-11).
+    key = f'order-{uuid.uuid4().hex}'
+    items = [{'product': line['product'], 'sku': products[line['product']].sku,
+              'quantity': line['quantity'],
+              'unit_price': products[line['product']].price,
+              'subtotal': products[line['product']].price * line['quantity']}
+             for line in lines]
+    reserved = []
+    try:
+        for item in items:
+            remote(Inventory).Stock.reserve(
+                item['sku'], quantity=item['quantity'],
+                idempotency_key=f'{key}-{item["sku"]}')
+            reserved.append(item)
+        yield dict(values, items=items, total=sum(i['subtotal'] for i in items),
+                   created=datetime.now(timezone.utc))
+    except Exception:
+        # Without an order, no reservation stays: the ones made are given
+        # back (compensation), and the error goes on its way to the buyer.
+        logger.info('Order not created; releasing %d reserved line(s)', len(reserved))
+        _release(reserved, f'{key}-release')
+        raise
+
+
+def _release(items, key):
+    for item in items:
+        remote(Inventory).Stock.release(item['sku'], quantity=item['quantity'],
+                                        idempotency_key=f'{key}-{item["sku"]}')
+
+
+def cancel(record, reason=''):
+    if record['status'] == 'cancelled':
+        return None         # idempotent: cancelling twice doesn't release twice
+    # One key per order and line: two cancellations at once release once.
+    _release(record['items'], f'cancel-{record["id"]}')
+    return {'status': 'cancelled', 'cancel_reason': reason[:200]}
+
+
+def _engine():
+    data = os.environ.get('SHOP_DATA', '.data')
+    os.makedirs(data, exist_ok=True)
+    engine = sa.create_engine(f'sqlite:///{data}/orders.sqlite3',
+                              connect_args={'check_same_thread': False, 'timeout': 15})
+    metadata.create_all(engine)
+    return engine
+
+
+engine = _engine()
+store = SQLAlchemyStore(Orders.Order, orders, engine)
+ACTIONS = {'Order': {'cancel': cancel}}
+HOOKS = {'Order': {'create': on_create}}
+
+
+# --- the Flask app -----------------------------------------------------------------
+
+app = Flask(__name__)
+
+
+@app.get('/health')
+def health():
+    with engine.connect() as connection:
+        total = connection.execute(sa.select(sa.func.count()).select_from(orders)).scalar_one()
+    return jsonify(service='orders', framework='flask', orders=total)
+
+
+app.wsgi_app = DispatcherMiddleware(app.wsgi_app, {
+    '/api': wsgi_app(Orders, {'Order': store}, authenticate=signed(keys=KEYS),
+                     actions=ACTIONS, hooks=HOOKS),
+})
+
+
+def start_grpc():
+    from remote_framework.grpc_server import grpc_server
+    return grpc_server(Orders, {'Order': store},
+                       f'0.0.0.0:{topology.port("orders", "grpc")}',
+                       authenticate=signed(keys=KEYS), actions=ACTIONS, hooks=HOOKS)
+
+
+if __name__ == '__main__':
+    grpc_door = start_grpc() if os.environ.get('SHOP_NO_GRPC') != '1' else None
+    try:
+        app.run(host='0.0.0.0', port=topology.port('orders'), threaded=True)
+    finally:
+        if grpc_door is not None:
+            grpc_door.stop(1)
