@@ -1,110 +1,108 @@
 # microservices-demo
 
-Una tienda de cuatro microservicios en tres frameworks de Python que se hablan
-por **HTTP o por gRPC** con
+A shop made of four microservices written with three Python web frameworks,
+which talk to each other over **HTTP or gRPC** through
 [remote-framework](https://github.com/joegsuero/remote-framework)
-(paquete `remote-framework`, se importa como `remote_framework`; antes se llamaba
-django-remote-framework). Sirve para dos cosas: enseñar cómo se monta
-y, sobre todo, poner el framework a prueba. Lo que se encontró, y qué fue de
-cada cosa, está en **[HALLAZGOS.md](HALLAZGOS.md)**.
+(package `remote-framework`, imported as `remote_framework`). It has two jobs:
+showing how a system is built with the framework and, above all, putting the
+framework to the test. What it found, and what became of each finding, is in
+**[FINDINGS.md](FINDINGS.md)**.
 
-Aparte, [`produccion/`](produccion/) es un sistema de siete servicios montado
-como para producción (Postgres, Redis, firmas por pareja, plazos, trazas,
-secretos por fichero) para ver qué le falta todavía al framework. Lo que
-enseñó está en **[HALLAZGOS_PRODUCCION.md](HALLAZGOS_PRODUCCION.md)**.
+Separately, [`production/`](production/) is a seven-service system set up as it
+would be for production (Postgres, Redis, a signing key per pair of services,
+deadlines, traces, secrets in files) to see what the framework still lacks.
+What it taught is in **[PRODUCTION_FINDINGS.md](PRODUCTION_FINDINGS.md)**.
 
-```
-                       ┌──────────────────────────┐
-     cliente ────────▶ │ tienda  · FastAPI async  │  :8000   (solo consume)
-                       └────┬─────────┬─────────┬─┘
-                            │         │         │
-          ┌─────────────────▼──┐  ┌───▼───────────────────┐  ┌▼──────────────────────┐
-          │ catálogo · Django  │  │ pedidos · Flask       │  │ inventario · FastAPI  │
-          │ DRF + ORM          │◀─│ WSGI + SQLAlchemy     │─▶│ + SQLAlchemy          │
-          │ :8001  gRPC :9001  │  │ :8003  gRPC :9003     │  │ :8002  gRPC :9002     │
-          └─────────┬──────────┘  └───────────────────────┘  └──────────▲────────────┘
-                    └───────────── informe de stock bajo ────────────────┘
-```
+![Architecture: a client calls the shop (FastAPI async, port 8000), which calls catalog (Django), orders (Flask) and inventory (FastAPI). Orders calls catalog for prices and inventory to reserve stock; catalog calls inventory for its low-stock report.](docs/diagrams/architecture.png)
 
-Comprar es: la tienda pide el alta a **pedidos**, con una o varias líneas;
-pedidos lee los precios del **catálogo** en una consulta, reserva cada línea
-en el **inventario** (una acción del contrato) y guarda el pedido con lo
-cobrado. Si una línea no se puede reservar, las ya reservadas se devuelven.
-Cancelar libera cada línea.
+Buying works like this: the shop asks **orders** to create an order with one or
+more lines; orders reads the prices from the **catalog** in a single query,
+reserves each line in the **inventory** (an action of the contract) and saves
+the order with what was charged. If a line can't be reserved, the lines
+already reserved are released. Cancelling releases every line.
 
-## Cómo está hecho
+## How it's built
 
-- **`contratos/`** — un `@service` por servicio, con sus restricciones
-  (`Field(ge=0)`, `pattern=`), sus valores iniciales, sus referencias y sus
-  mensajes (las líneas de un pedido son `list[Linea]`), y al lado el *lock*
-  de protobuf de cada uno. Es lo único compartido: de ahí salen
-  el servidor HTTP y gRPC, el cliente, los fakes, el OpenAPI y el protobuf.
-- **`services/`** — cada servicio sirve su contrato con la pieza del framework
-  que le toca (`serve()` en Django, `contract_router` en FastAPI, `wsgi_app`
-  en Flask) **y además** por gRPC con `grpc_server`, sobre los mismos datos.
-  Las llamadas entre servicios usan el cliente generado
-  (`catalogo.Producto.objects.filter(...)`), firmadas con HMAC y una clave
-  distinta por cada par de servicios; la `url` de cada destino (`http://` o
-  `grpc://`) elige el transporte. El alta de un pedido es un *hook* con
-  compensación, y la reserva lleva clave de idempotencia. En Django, la
-  existencia del inventario es un `RemoteModel` declarado desde el contrato
-  (`class Existencia(RemoteModel, contract=Inventario.Existencia)`), que va
-  por el mismo transporte que el cliente generado.
-- **`comun/`** — quién es quién (puertos, claves, transporte) y los datos
-  iniciales. Lo que antes suplía al framework se borró.
-- **`manual/`** — las mismas llamadas escritas a mano con `requests`, para
-  comparar.
-- **`bench/`** — líneas de código y latencias (`bench/RESULTADOS.md`).
+- **`contracts/`**: one `@service` per service, with its constraints
+  (`Field(ge=0)`, `pattern=`), initial values, references and messages (an
+  order's lines are `list[Line]`), and next to each one its protobuf *lock*.
+  This is the only thing the services share: the HTTP and gRPC servers, the
+  client, the fakes, the OpenAPI schema and the protobuf all come from it.
+- **`services/`**: each service serves its contract with the framework piece
+  that fits it (`serve()` in Django, `contract_router` in FastAPI, `wsgi_app`
+  in Flask) **and also** over gRPC with `grpc_server`, on the same data.
+  Calls between services use the generated client
+  (`catalog.Product.objects.filter(...)`), signed with HMAC and a different
+  key for each pair of services; the `url` of each target (`http://` or
+  `grpc://`) picks the transport. Creating an order is a hook with
+  compensation, and the reservation carries an idempotency key. In Django,
+  the inventory's stock is a `RemoteModel` declared from the contract
+  (`class Stock(RemoteModel, contract=Inventory.Stock)`), which goes through
+  the same transport as the generated client.
+- **`common/`**: who is who (ports, keys, transport) and the seed data.
+- **`manual/`**: the same calls written by hand with `requests`, for comparison.
+- **`bench/`**: lines of code and latencies (`bench/RESULTS.md`).
 
-## Arrancarlo
+## Running it
 
-Python 3.10 o posterior.
+Python 3.10 or later.
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-pip install -e ".[test]"        # instala el framework desde su rama, ver pyproject.toml
+pip install -e ".[test]"        # installs the framework from GitHub, see pyproject.toml
 
-python tienda.py                          # los servicios se llaman por HTTP
-python tienda.py --transporte grpc        # ... por gRPC
-python tienda.py --transporte inventario=grpc   # mezclado, por destino
+python shop.py                            # services call each other over HTTP
+python shop.py --transport grpc           # ... over gRPC
+python shop.py --transport inventory=grpc # mixed, per target
 ```
 
-Y después:
+Then:
 
 ```bash
-curl localhost:8000/salud
-curl "localhost:8000/escaparate?buscar=martillo"
-curl -X POST localhost:8000/comprar -H 'content-type: application/json' \
-     -d '{"cliente": "ana", "lineas": [{"producto": 3, "cantidad": 2}, {"producto": 5}]}'
-curl "localhost:8000/pedidos?cliente=ana"
-curl -X POST localhost:8000/pedidos/1/cancelar -H 'content-type: application/json' -d '{}'
-curl "localhost:8001/reportes/stock-bajo/?umbral=5"      # Django llamando al inventario
+curl localhost:8000/health
+curl "localhost:8000/storefront?search=hammer"
+curl -X POST localhost:8000/buy -H 'content-type: application/json' \
+     -d '{"customer": "ana", "lines": [{"product": 3, "quantity": 2}, {"product": 5}]}'
+curl "localhost:8000/orders?customer=ana"
+curl -X POST localhost:8000/orders/1/cancel -H 'content-type: application/json' -d '{}'
+curl "localhost:8001/reports/low-stock/?threshold=5"     # Django calling the inventory
 ```
 
-Los datos van a `.datos/` (SQLite); se siembran solos la primera vez. Si
-vienes de la versión con pedidos de un solo producto, borra
-`.datos/pedidos.sqlite3`: la tabla cambió y nada la migra.
-`TIENDA_PERFIL` elige el perfil de seguridad del framework (`dev` por
-defecto, que permite loopback). Bajo `internal` los servicios se tienen que
-llamar por IP privada (`TIENDA_HOST_<SERVICIO>`).
+Data goes to `.data/` (SQLite) and is seeded the first time.
+`SHOP_PROFILE` picks the framework's security profile (`dev` by default,
+which allows loopback). Under `internal` the services have to call each other
+by private IP (`SHOP_HOST_<SERVICE>`).
 
-## Pruebas
+## Tests
 
 ```bash
-pytest -q          # 74 pruebas, unos 12 segundos
+pytest -q          # 74 tests, about 10 seconds
 ```
 
-| Fichero | Qué comprueba |
+| File | What it checks |
 |:--|:--|
-| `tests/test_tienda_e2e.py` | La malla entera arrancada, **dos veces**: servicios llamándose por HTTP y por gRPC. Compra de varias líneas, cancelación, compensación cuando una línea no se reserva, errores de negocio campo a campo y por línea, el informe de Django con el `RemoteModel` del contrato, compras simultáneas sin sobreventa, firma obligatoria, caída y recuperación del inventario, y que HTTP y gRPC devuelven los mismos registros |
-| `tests/test_grpc_conformidad.py` | La puerta gRPC del framework contesta lo mismo que su fake HTTP en 13 consultas, altas, PATCH y errores; lo que el contrato descarta no sale por ninguno; y aplica el perfil de seguridad |
-| `tests/test_carrera.py` | 30 reservas a la vez contra 10 unidades: exactamente 10 confirmadas con el store del framework tal cual (H-09); un store que no sabe escribir con condición no arranca |
-| `tests/test_manual.py` | La versión a mano y la del framework dan el mismo resultado |
-| `tests/test_hallazgos_corregidos.py` | Fija la corrección de cada hallazgo comprobable |
+| `tests/test_shop_e2e.py` | The whole mesh started **twice**: services calling each other over HTTP and over gRPC. Buying several lines, cancelling, compensation when a line can't be reserved, business errors per field and per line, the Django report with the contract's `RemoteModel`, concurrent purchases without overselling, mandatory signatures, the inventory going down and coming back, and that HTTP and gRPC return the same records |
+| `tests/test_grpc_conformance.py` | The framework's gRPC door answers the same as its HTTP fake in 13 queries, creates, PATCHes and errors; what the contract drops comes out of neither; and it applies the security profile |
+| `tests/test_race.py` | 30 reservations at once against 10 units: exactly 10 confirmed with the framework's store as is (H-09); a store that can't write conditionally doesn't start |
+| `tests/test_manual.py` | The hand-written version and the framework version give the same result |
+| `tests/test_fixed_findings.py` | Pins the fix of every finding that can be checked |
 
-## Medir
+## Measuring
 
 ```bash
-python bench/lineas.py      # líneas lógicas por pieza
-python bench/medir.py       # latencias: a mano, framework HTTP, framework gRPC
+python bench/lines.py       # logical lines per piece
+python bench/measure.py     # latencies: by hand, framework over HTTP, framework over gRPC
+```
+
+## The diagram
+
+The architecture image is drawn with
+[sketchslides](https://github.com/joegsuero/sketchslides). Its source is in
+`docs/diagrams/`: `architecture.spec.json` is the spec it was built from and
+`architecture.sketchslides.json` is the editable project (open it in the
+sketchslides editor). To rebuild the PNG from the spec:
+
+```bash
+node <sketchslides>/cli/sketchslides.mjs build docs/diagrams/architecture.spec.json -o /tmp/arch
+cp /tmp/arch/architecture-01.png docs/diagrams/architecture.png
 ```

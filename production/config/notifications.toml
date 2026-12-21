@@ -1,0 +1,31 @@
+# notifications: emails (worker). Read by marketplace.common.config (or settings.py in Django).
+# Secrets are references to files mounted in /run/secrets: the file itself
+# holds none.
+
+REMOTE_MODEL_SECURITY_PROFILE = "internal"
+REMOTE_MODEL_REDIS_URL = { file = "/run/secrets/redis-url" }
+REMOTE_MODEL_SIGNATURE_NONCE_STORE = "remote_framework.redis.RedisNonceStore"
+REMOTE_MODEL_IDEMPOTENCY_STORE = "remote_framework.redis.RedisIdempotencyStore"
+REMOTE_MODEL_INSTRUMENTATION = "remote_framework.otel.OpenTelemetryInstrumentation"
+REMOTE_MODEL_DEADLINE = 8
+REMOTE_MODEL_SIGNATURE_MAX_AGE = 60
+
+[REMOTE_SERVICES.accounts]
+url = "http://accounts:8000/api"
+profile = "internal"
+signing_key = { file = "/run/secrets/signing-notifications-accounts" }
+signing_key_id = "notifications"
+timeout = 3
+max_retries = 2
+retry_backoff = 0.1
+circuit_reset_timeout = 10
+
+[REMOTE_SERVICES.orders]
+url = "http://orders:8000/api"
+profile = "internal"
+signing_key = { file = "/run/secrets/signing-notifications-orders" }
+signing_key_id = "notifications"
+timeout = 3
+max_retries = 2
+retry_backoff = 0.1
+circuit_reset_timeout = 10

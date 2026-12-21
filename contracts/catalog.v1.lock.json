@@ -1,0 +1,102 @@
+{
+  "format": 1,
+  "messages": {
+    "Category": {
+      "id": 1,
+      "name": 2
+    },
+    "CategoryInput": {
+      "id": 1,
+      "name": 2
+    },
+    "CategoryPage": {
+      "count": 1,
+      "results": 2
+    },
+    "CreateCategoryRequest": {
+      "fields": 2,
+      "values": 1
+    },
+    "CreateProductRequest": {
+      "fields": 2,
+      "values": 1
+    },
+    "Empty": {},
+    "GetCategoryRequest": {
+      "pk": 1
+    },
+    "GetProductRequest": {
+      "pk": 1
+    },
+    "ListCategoryRequest": {
+      "exclude__name": 3,
+      "exclude__name__in": 4,
+      "limit": 5,
+      "name": 1,
+      "name__in": 2,
+      "offset": 6,
+      "ordering": 7
+    },
+    "ListProductRequest": {
+      "active": 19,
+      "active__in": 20,
+      "category": 15,
+      "category__in": 16,
+      "exclude__active": 21,
+      "exclude__active__in": 22,
+      "exclude__category": 17,
+      "exclude__category__in": 18,
+      "exclude__id__in": 28,
+      "exclude__name__icontains": 6,
+      "exclude__price__gt": 11,
+      "exclude__price__gte": 12,
+      "exclude__price__lt": 13,
+      "exclude__price__lte": 14,
+      "exclude__sku": 3,
+      "exclude__sku__in": 4,
+      "id__in": 27,
+      "limit": 23,
+      "name__icontains": 5,
+      "offset": 24,
+      "ordering": 25,
+      "price__gt": 7,
+      "price__gte": 8,
+      "price__lt": 9,
+      "price__lte": 10,
+      "search": 26,
+      "sku": 1,
+      "sku__in": 2
+    },
+    "Product": {
+      "active": 6,
+      "category": 5,
+      "id": 1,
+      "name": 3,
+      "price": 4,
+      "sku": 2,
+      "tags": 7
+    },
+    "ProductInput": {
+      "active": 6,
+      "category": 5,
+      "id": 1,
+      "name": 3,
+      "price": 4,
+      "sku": 2,
+      "tags": 7
+    },
+    "ProductPage": {
+      "count": 1,
+      "results": 2
+    },
+    "UpdateProductRequest": {
+      "fields": 3,
+      "partial": 4,
+      "pk": 1,
+      "values": 2
+    }
+  },
+  "reserved": {},
+  "service": "catalog",
+  "version": "v1"
+}

@@ -1,0 +1,10 @@
+# What the Marketplace image installs. The framework is pinned to a commit on master.
+remote-framework[django,server,fastapi,sqlalchemy,grpc,flask,redis,otel] @ git+https://github.com/joegsuero/remote-framework@5774a5f2f7aed444a4073cc6053aafb149c2f58d
+djangorestframework>=3.15
+psycopg[binary]>=3.2
+gunicorn>=23
+uvicorn[standard]>=0.30
+PyJWT>=2.9
+opentelemetry-sdk>=1.30
+opentelemetry-exporter-otlp-proto-grpc>=1.30
+redis>=5

@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "idempotent": [
+    "Order.cancel"
+  ],
+  "messages": {
+    "CancelOrderRequest": {
+      "pk": 1,
+      "reason": 2
+    },
+    "CreateOrderRequest": {
+      "fields": 2,
+      "values": 1
+    },
+    "Empty": {},
+    "GetOrderRequest": {
+      "pk": 1
+    },
+    "Line": {
+      "product": 1,
+      "quantity": 2
+    },
+    "LineItem": {
+      "product": 1,
+      "quantity": 3,
+      "sku": 2,
+      "subtotal": 5,
+      "unit_price": 4
+    },
+    "ListOrderRequest": {
+      "customer": 1,
+      "customer__in": 2,
+      "exclude__customer": 3,
+      "exclude__customer__in": 4,
+      "exclude__status": 11,
+      "exclude__status__in": 12,
+      "limit": 13,
+      "offset": 14,
+      "ordering": 15,
+      "status": 9,
+      "status__in": 10
+    },
+    "Order": {
+      "cancel_reason": 9,
+      "created": 10,
+      "customer": 2,
+      "id": 1,
+      "items": 12,
+      "lines": 11,
+      "status": 8,
+      "total": 7
+    },
+    "OrderInput": {
+      "customer": 2,
+      "id": 1,
+      "lines": 5
+    },
+    "OrderPage": {
+      "count": 1,
+      "results": 2
+    }
+  },
+  "reserved": {
+    "ListOrderRequest": [
+      5,
+      6,
+      7,
+      8
+    ],
+    "Order": [
+      3,
+      4,
+      5,
+      6
+    ],
+    "OrderInput": [
+      3,
+      4
+    ]
+  },
+  "service": "orders",
+  "version": "v1"
+}

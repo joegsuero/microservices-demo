@@ -1,0 +1,43 @@
+"""Inventory: how many units there are of each SKU.
+
+Served by two processes on the same Postgres table: a gRPC adapter (the one
+orders uses) and a plain ASGI adapter (the one the gateway uses to read).
+Only orders may call the actions.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated
+
+from remote_framework import Field, Resource, action, service
+
+Units = Annotated[int, Field(ge=1, le=1000)]
+Reference = Annotated[str, Field(max_length=64)]
+
+
+@service(name='inventory', version='v1')
+class Inventory:
+
+    class Stock(Resource, operations=['list', 'get', 'create', 'update'],
+                page_size=100, max_page_size=500,
+                callers={'list': ['gateway', 'orders'], 'get': ['gateway', 'orders'],
+                         'create': ['gateway'], 'update': ['gateway'],
+                         'actions': ['orders']}):
+        sku: str = Field(pk=True, read_only=False, max_length=32, filterable=['exact', 'in'])
+        # What is in the warehouse, reserved or not.
+        quantity: int = Field(ge=0, filterable=['lt', 'lte'], orderable=True)
+        # What orders not yet confirmed have set aside. Only the actions move it.
+        reserved: int = Field(read_only=True, initial=0)
+        updated: datetime = Field(read_only=True)
+
+        # None is idempotent on its own: the caller passes an
+        # `idempotency_key` derived from the order and the line.
+        @action()
+        def reserve(self, quantity: Units, order: Reference) -> Stock: ...
+
+        @action()
+        def release(self, quantity: Units, order: Reference) -> Stock: ...
+
+        @action()
+        def confirm(self, quantity: Units, order: Reference) -> Stock: ...

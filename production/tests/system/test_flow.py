@@ -1,0 +1,100 @@
+"""A customer's journey, start to finish, through the gateway."""
+
+from __future__ import annotations
+
+import uuid
+
+import requests
+from conftest import Api, product, set_stock, sql, stock, wait_for
+
+MAILPIT = 'http://127.0.0.1:8025/api/v1'
+
+
+def _emails_to(email: str) -> list[str]:
+    s = requests.Session()
+    s.trust_env = False
+    data = s.get(f'{MAILPIT}/search', params={'query': f'to:{email}'}, timeout=5).json()
+    return [m['Subject'] for m in data['messages']]
+
+
+def test_signup_session_and_profile():
+    api = Api()
+    email = f'ana-{uuid.uuid4().hex[:8]}@example.com'
+    r = api('POST', '/v1/signup', json={'email': email, 'name': 'Ana Pérez',
+                                         'password': 'a-long-password'})
+    assert r.status_code == 201
+    assert api('POST', '/v1/sessions', json={'email': email, 'password': 'another-bad-one'}
+               ).status_code == 401
+    r = api('POST', '/v1/sessions', json={'email': email, 'password': 'a-long-password'})
+    api.token = r.json()['token']
+    assert api('GET', '/v1/me').json()['email'] == email
+    # The hash lives in a column outside the contract: it never goes over the network.
+    assert 'password_hash' not in api('GET', '/v1/me').text
+
+
+def test_repeated_signup_is_a_400_naming_the_field():
+    api = Api()
+    email = f'dup-{uuid.uuid4().hex[:8]}@example.com'
+    data = {'email': email, 'name': 'Dup', 'password': 'a-long-password'}
+    assert api('POST', '/v1/signup', json=data).status_code == 201
+    r = api('POST', '/v1/signup', json=data)
+    assert r.status_code == 400, r.text
+    assert 'email' in r.text
+
+
+def test_catalog_with_stock_and_search():
+    api = Api()
+    r = api('GET', '/v1/products', params={'category': 'garden'})
+    assert r.status_code == 200
+    assert {p['category'] for p in r.json()} == {'garden'}
+    assert all('available' in p for p in r.json())
+    r = api('GET', '/v1/products', params={'q': 'hammer'})
+    assert [p['sku'] for p in r.json()] == ['HAMM-001']
+
+
+def test_full_order_with_charge_email_and_cancellation(api: Api):
+    set_stock('HOSE-004', 12)
+    hose, bulb = product('HOSE-004'), product('BULB-008')
+    r = api.order([(hose, 2), (bulb, 1)])
+    assert r.status_code == 201, r.text
+    order = r.json()
+    assert order['status'] == 'confirmed'
+    assert order['total'] == '3090.00'
+    assert stock('HOSE-004') == (12, 2)
+    # The charge carries the order's reference, not its id: the create hook
+    # doesn't know the id the store will assign (P-06).
+    ref = sql('orders', f"select reference from orders where id = {order['id']}")[0][0]
+    assert sql('payments', f"select status from charges where \"order\" = '{ref}'"
+               ) == [['authorized']]
+
+    email = api('GET', '/v1/me').json()['email']
+    wait_for(lambda: f'Order {order["id"]} confirmed' in _emails_to(email))
+
+    r = api('POST', f'/v1/orders/{order["id"]}/cancel', json={'reason': 'changed my mind'})
+    assert r.status_code == 200, r.text
+    assert r.json()['status'] == 'cancelled'
+    assert stock('HOSE-004') == (12, 0)
+    assert sql('payments', f"select status from charges where \"order\" = '{ref}'"
+               ) == [['refunded']]
+    wait_for(lambda: f'Order {order["id"]} cancelled' in _emails_to(email))
+
+
+def test_ship_is_not_for_the_gateway(api: Api):
+    """`ship` belongs to orders, for the warehouse; the gateway neither exposes nor may call it."""
+    r = api.order([(product('BULB-008'), 1)])
+    assert api('POST', f'/v1/orders/{r.json()["id"]}/ship').status_code in (404, 405)
+
+
+def test_a_customer_does_not_see_another_customers_orders(api: Api):
+    r = api.order([(product('BULB-008'), 1)])
+    other = Api()
+    other.new_customer()
+    assert other('GET', f'/v1/orders/{r.json()["id"]}').status_code == 404
+    assert other('GET', '/v1/orders').json() == []
+
+
+def test_no_token_401():
+    api = Api()
+    assert api.order([(1, 1)]).status_code == 401
+    api.token = 'eyJ.not.valid'
+    assert api('GET', '/v1/orders').status_code == 401

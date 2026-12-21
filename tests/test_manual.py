@@ -1,45 +1,45 @@
-"""La versión a mano y la del framework dicen lo mismo contra los mismos servidores."""
+"""The hand-written version and the framework one say the same against the same servers."""
 
 from decimal import Decimal
 
 import pytest
 
-from comun import topologia
-from comun.conexion import conectar
-from contratos import Catalogo, Inventario
-from manual import cliente_manual as a_mano
-from manual import con_framework as fw
+from common import topology
+from common.connection import connect
+from contracts import Catalog, Inventory
+from manual import manual_client as by_hand
+from manual import with_framework as fw
 
 
 @pytest.fixture
-def servicios(malla):
-    if malla.transporte != 'http':
-        pytest.skip('la versión a mano solo habla HTTP; basta con una malla')
-    manual = {n: a_mano.Servicio(topologia.url_http(n), topologia.clave('tienda', n), 'tienda')
-              for n in ('catalogo', 'inventario')}
-    framework = {'catalogo': conectar(Catalogo), 'inventario': conectar(Inventario)}
+def services(mesh):
+    if mesh.transport != 'http':
+        pytest.skip('the hand-written version only speaks HTTP; one mesh is enough')
+    manual = {n: by_hand.Service(topology.http_url(n), topology.key('shop', n), 'shop')
+              for n in ('catalog', 'inventory')}
+    framework = {'catalog': connect(Catalog), 'inventory': connect(Inventory)}
     return manual, framework
 
 
-def test_las_dos_versiones_leen_lo_mismo(servicios):
-    manual, framework = servicios
-    assert a_mano.producto(manual['catalogo'], 3) == fw.producto(
-        framework['catalogo'], 3).as_dict()
-    for filtros in ({}, {'nombre_contiene': 'serie'}, {'precio_max': Decimal('3')}):
-        assert a_mano.productos_activos(manual['catalogo'], **filtros) == [
-            p.as_dict() for p in fw.productos_activos(framework['catalogo'], **filtros)]
-    skus = [f'TORN-{n}' for n in range(10, 66)]
-    assert a_mano.existencias(manual['inventario'], skus) == [
-        e.as_dict() for e in fw.existencias(framework['inventario'], skus)]
+def test_both_versions_read_the_same(services):
+    manual, framework = services
+    assert by_hand.product(manual['catalog'], 3) == fw.product(
+        framework['catalog'], 3).as_dict()
+    for filters in ({}, {'name_contains': 'series'}, {'max_price': Decimal('3')}):
+        assert by_hand.active_products(manual['catalog'], **filters) == [
+            p.as_dict() for p in fw.active_products(framework['catalog'], **filters)]
+    skus = [f'SCRW-{n}' for n in range(10, 66)]
+    assert by_hand.stock(manual['inventory'], skus) == [
+        s.as_dict() for s in fw.stock(framework['inventory'], skus)]
 
 
-def test_las_dos_versiones_reservan_y_fallan_igual(servicios):
-    manual, framework = servicios
-    antes = fw.existencias(framework['inventario'], ['TORN-30'])[0].reservada
-    a_mano.reservar(manual['inventario'], 'TORN-30', 2)
-    fw.reservar(framework['inventario'], 'TORN-30', 3)
-    assert fw.existencias(framework['inventario'], ['TORN-30'])[0].reservada == antes + 5
-    a_mano.liberar(manual['inventario'], 'TORN-30', 5)
-    with pytest.raises(a_mano.Invalido) as error:
-        a_mano.reservar(manual['inventario'], 'TORN-30', 10_000)
-    assert 'cantidad' in error.value.datos
+def test_both_versions_reserve_and_fail_the_same(services):
+    manual, framework = services
+    before = fw.stock(framework['inventory'], ['SCRW-30'])[0].reserved
+    by_hand.reserve(manual['inventory'], 'SCRW-30', 2)
+    fw.reserve(framework['inventory'], 'SCRW-30', 3)
+    assert fw.stock(framework['inventory'], ['SCRW-30'])[0].reserved == before + 5
+    by_hand.release(manual['inventory'], 'SCRW-30', 5)
+    with pytest.raises(by_hand.Invalid) as error:
+        by_hand.reserve(manual['inventory'], 'SCRW-30', 10_000)
+    assert 'quantity' in error.value.data

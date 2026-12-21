@@ -3,7 +3,7 @@ name: CI
 on: [push, pull_request]
 
 jobs:
-  pruebas:
+  tests:
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -15,5 +15,5 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[test]" ruff
       - run: ruff check .
-      # Arranca la malla (puertos 8000-8003 y 9001-9003) dos veces: HTTP y gRPC.
+      # Starts the mesh (ports 8000-8003 and 9001-9003) twice: HTTP and gRPC.
       - run: pytest -q

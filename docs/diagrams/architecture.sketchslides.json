@@ -1,0 +1,359 @@
+{
+ "font": "Patrick Hand",
+ "theme": "claro",
+ "bg": "#ffffff",
+ "pattern": "none",
+ "size": {
+  "w": 960,
+  "h": 540
+ },
+ "palette": [
+  {
+   "hex": "#111111",
+   "name": "structure"
+  },
+  {
+   "hex": "#2b3fd6",
+   "name": "shop calls"
+  },
+  {
+   "hex": "#e0201b",
+   "name": "unused"
+  },
+  {
+   "hex": "#16852a",
+   "name": "service to service"
+  }
+ ],
+ "slides": [
+  {
+   "id": "fe8s6gbd",
+   "els": [
+    {
+     "id": "title",
+     "type": "text",
+     "x": 40,
+     "y": 24,
+     "text": "microservices-demo: one shop, three frameworks",
+     "size": "L",
+     "color": 0,
+     "role": "title",
+     "seed": 851203235,
+     "rot": 0
+    },
+    {
+     "id": "sub",
+     "type": "text",
+     "x": 40,
+     "y": 66,
+     "text": "every arrow is a remote-framework client call, over HTTP or gRPC, signed per pair",
+     "size": "S",
+     "color": 0,
+     "seed": 1906765327,
+     "rot": 0
+    },
+    {
+     "id": "client",
+     "type": "box",
+     "x": 70,
+     "y": 128,
+     "w": 130,
+     "h": 56,
+     "text": "client",
+     "size": "M",
+     "stroke": 0,
+     "textColor": 0,
+     "icon": "usuario",
+     "seed": 1326954120
+    },
+    {
+     "id": "shop",
+     "type": "box",
+     "x": 330,
+     "y": 112,
+     "w": 300,
+     "h": 88,
+     "text": "shop · FastAPI async\n:8000 · only consumes",
+     "size": "M",
+     "stroke": 1,
+     "textColor": 0,
+     "seed": 354631917
+    },
+    {
+     "id": "catalog",
+     "type": "box",
+     "x": 40,
+     "y": 300,
+     "w": 250,
+     "h": 110,
+     "text": "catalog · Django\nDRF + ORM\n:8001 · gRPC :9001",
+     "size": "M",
+     "stroke": 0,
+     "textColor": 0,
+     "seed": 1943781386
+    },
+    {
+     "id": "orders",
+     "type": "box",
+     "x": 355,
+     "y": 300,
+     "w": 250,
+     "h": 110,
+     "text": "orders · Flask\nWSGI + SQLAlchemy\n:8003 · gRPC :9003",
+     "size": "M",
+     "stroke": 0,
+     "textColor": 0,
+     "seed": 1584582547
+    },
+    {
+     "id": "inventory",
+     "type": "box",
+     "x": 670,
+     "y": 300,
+     "w": 250,
+     "h": 110,
+     "text": "inventory · FastAPI\n+ SQLAlchemy\n:8002 · gRPC :9002",
+     "size": "M",
+     "stroke": 0,
+     "textColor": 0,
+     "seed": 2072383036
+    },
+    {
+     "id": "a0",
+     "type": "arrow",
+     "pts": [
+      [
+       200,
+       156
+      ],
+      [
+       265,
+       156
+      ],
+      [
+       330,
+       156
+      ]
+     ],
+     "from": {
+      "id": "client"
+     },
+     "to": {
+      "id": "shop"
+     },
+     "color": 0,
+     "heads": "end",
+     "seed": 669715003
+    },
+    {
+     "id": "a1",
+     "type": "arrow",
+     "pts": [
+      [
+       400,
+       200
+      ],
+      [
+       300,
+       250
+      ],
+      [
+       165,
+       300
+      ]
+     ],
+     "from": {
+      "id": "shop"
+     },
+     "to": {
+      "id": "catalog"
+     },
+     "color": 1,
+     "heads": "end",
+     "bend": 0,
+     "seed": 2141690306
+    },
+    {
+     "id": "a2",
+     "type": "arrow",
+     "pts": [
+      [
+       480,
+       200
+      ],
+      [
+       480,
+       250
+      ],
+      [
+       480,
+       300
+      ]
+     ],
+     "from": {
+      "id": "shop"
+     },
+     "to": {
+      "id": "orders"
+     },
+     "color": 1,
+     "heads": "end",
+     "bend": 0,
+     "seed": 341395250
+    },
+    {
+     "id": "a3",
+     "type": "arrow",
+     "pts": [
+      [
+       560,
+       200
+      ],
+      [
+       660,
+       250
+      ],
+      [
+       795,
+       300
+      ]
+     ],
+     "from": {
+      "id": "shop"
+     },
+     "to": {
+      "id": "inventory"
+     },
+     "color": 1,
+     "heads": "end",
+     "bend": 0,
+     "seed": 574511591
+    },
+    {
+     "id": "a4",
+     "type": "arrow",
+     "pts": [
+      [
+       355,
+       355
+      ],
+      [
+       322,
+       355
+      ],
+      [
+       290,
+       355
+      ]
+     ],
+     "from": {
+      "id": "orders"
+     },
+     "to": {
+      "id": "catalog"
+     },
+     "color": 3,
+     "heads": "end",
+     "bend": 0,
+     "seed": 972695546
+    },
+    {
+     "id": "a5",
+     "type": "arrow",
+     "pts": [
+      [
+       605,
+       355
+      ],
+      [
+       637,
+       355
+      ],
+      [
+       670,
+       355
+      ]
+     ],
+     "from": {
+      "id": "orders"
+     },
+     "to": {
+      "id": "inventory"
+     },
+     "color": 3,
+     "heads": "end",
+     "bend": 0,
+     "seed": 1778013900
+    },
+    {
+     "id": "a6",
+     "type": "arrow",
+     "pts": [
+      [
+       165,
+       412
+      ],
+      [
+       480,
+       478
+      ],
+      [
+       795,
+       412
+      ]
+     ],
+     "color": 3,
+     "heads": "end",
+     "seed": 1506689357
+    },
+    {
+     "id": "n1",
+     "type": "text",
+     "x": 322,
+     "y": 418,
+     "text": "prices",
+     "size": "S",
+     "color": 3,
+     "align": "center",
+     "seed": 897656829,
+     "rot": 0
+    },
+    {
+     "id": "n2",
+     "type": "text",
+     "x": 637,
+     "y": 418,
+     "text": "reserve / release",
+     "size": "S",
+     "color": 3,
+     "align": "center",
+     "seed": 601588970,
+     "rot": 0
+    },
+    {
+     "id": "n3",
+     "type": "text",
+     "x": 480,
+     "y": 486,
+     "text": "low-stock report",
+     "size": "S",
+     "color": 3,
+     "align": "center",
+     "seed": 91506699,
+     "rot": 0
+    }
+   ],
+   "alt": "Architecture of microservices-demo. A client calls the shop, a FastAPI async backend-for-frontend on port 8000 that only consumes other services. The shop calls three services: catalog (Django, DRF and the ORM, HTTP 8001, gRPC 9001), orders (Flask, WSGI and SQLAlchemy, HTTP 8003, gRPC 9003) and inventory (FastAPI and SQLAlchemy, HTTP 8002, gRPC 9002). Orders calls catalog for prices and inventory to reserve stock. Catalog calls inventory for its low-stock report. Every call goes through remote-framework over HTTP or gRPC, signed per pair of services."
+  }
+ ],
+ "format": "sketchslides",
+ "version": 2,
+ "signature": {
+  "text": "@joegsuero",
+  "show": false,
+  "color": 3
+ },
+ "footerText": "",
+ "library": [],
+ "kit": "tecnico"
+}

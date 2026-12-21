@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "messages": {
+    "ConfirmStockRequest": {
+      "order": 3,
+      "pk": 1,
+      "quantity": 2
+    },
+    "CreateStockRequest": {
+      "fields": 2,
+      "values": 1
+    },
+    "Empty": {},
+    "GetStockRequest": {
+      "pk": 1
+    },
+    "ListStockRequest": {
+      "exclude__quantity__lt": 7,
+      "exclude__quantity__lte": 8,
+      "exclude__sku": 3,
+      "exclude__sku__in": 4,
+      "limit": 9,
+      "offset": 10,
+      "ordering": 11,
+      "quantity__lt": 5,
+      "quantity__lte": 6,
+      "sku": 1,
+      "sku__in": 2
+    },
+    "ReleaseStockRequest": {
+      "order": 3,
+      "pk": 1,
+      "quantity": 2
+    },
+    "ReserveStockRequest": {
+      "order": 3,
+      "pk": 1,
+      "quantity": 2
+    },
+    "Stock": {
+      "quantity": 2,
+      "reserved": 3,
+      "sku": 1,
+      "updated": 4
+    },
+    "StockInput": {
+      "quantity": 2,
+      "sku": 1
+    },
+    "StockPage": {
+      "count": 1,
+      "results": 2
+    },
+    "UpdateStockRequest": {
+      "fields": 3,
+      "partial": 4,
+      "pk": 1,
+      "values": 2
+    }
+  },
+  "reserved": {},
+  "service": "inventory",
+  "version": "v1"
+}

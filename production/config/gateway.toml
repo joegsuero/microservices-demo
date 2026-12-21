@@ -1,0 +1,55 @@
+# gateway: the public API (FastAPI). Read by marketplace.common.config (or settings.py in Django).
+# Secrets are references to files mounted in /run/secrets: the file itself
+# holds none.
+
+REMOTE_MODEL_SECURITY_PROFILE = "internal"
+REMOTE_MODEL_REDIS_URL = { file = "/run/secrets/redis-url" }
+REMOTE_MODEL_SIGNATURE_NONCE_STORE = "remote_framework.redis.RedisNonceStore"
+REMOTE_MODEL_IDEMPOTENCY_STORE = "remote_framework.redis.RedisIdempotencyStore"
+REMOTE_MODEL_INSTRUMENTATION = "remote_framework.otel.OpenTelemetryInstrumentation"
+REMOTE_MODEL_DEADLINE = 10
+REMOTE_MODEL_SIGNATURE_MAX_AGE = 60
+# The gateway receives no signed calls: people use it.
+
+[REMOTE_SERVICES.accounts]
+url = "http://accounts:8000/api"
+profile = "internal"
+signing_key = { file = "/run/secrets/signing-gateway-accounts" }
+signing_key_id = "gateway"
+timeout = 3
+max_retries = 2
+retry_backoff = 0.1
+circuit_reset_timeout = 10
+
+[REMOTE_SERVICES.catalog]
+url = "http://catalog:8000/api"
+profile = "internal"
+signing_key = { file = "/run/secrets/signing-gateway-catalog" }
+signing_key_id = "gateway"
+timeout = 3
+max_retries = 2
+retry_backoff = 0.1
+circuit_reset_timeout = 10
+
+[REMOTE_SERVICES.inventory]
+url = "grpc://inventory-grpc:9000"
+profile = "internal"
+signing_key = { file = "/run/secrets/signing-gateway-inventory" }
+signing_key_id = "gateway"
+timeout = 3
+max_retries = 2
+retry_backoff = 0.1
+circuit_reset_timeout = 10
+
+# Longer than the orders deadline (8 s): creating an order calls four services.
+# With 3 s the gateway retried while orders was still on the first one, and got
+# a 409 "key in use" (P-10). A retry with 9 s no longer fits in its 10.
+[REMOTE_SERVICES.orders]
+url = "http://orders:8000/api"
+profile = "internal"
+signing_key = { file = "/run/secrets/signing-gateway-orders" }
+signing_key_id = "gateway"
+timeout = 9
+max_retries = 1
+retry_backoff = 0.1
+circuit_reset_timeout = 10
