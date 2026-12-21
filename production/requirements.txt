@@ -3,7 +3,7 @@
 remote-framework[django,server,fastapi,sqlalchemy,grpc,flask,redis,otel] @ https://github.com/joegsuero/remote-framework/archive/5774a5f2f7aed444a4073cc6053aafb149c2f58d.tar.gz
 djangorestframework>=3.15
 psycopg[binary]>=3.2
-gunicorn>=23
+gunicorn>=25.1
 uvicorn[standard]>=0.30
 PyJWT>=2.9
 opentelemetry-sdk>=1.30

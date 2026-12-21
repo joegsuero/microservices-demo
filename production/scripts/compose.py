@@ -159,7 +159,7 @@ def main() -> None:
     migrated = lambda s: [(f'migrate-{s}', 'service_completed_successfully')]  # noqa: E731
     healthy = lambda *ss: [(s, 'service_healthy') for s in ss]  # noqa: E731
     gunicorn = ('gunicorn {} -b 0.0.0.0:8000 -w {} --threads {} --access-logfile - '
-                '--graceful-timeout 20')
+                '--graceful-timeout 20 --no-control-socket')
     uvicorn = 'uvicorn {} --host 0.0.0.0 --port 8000 --workers {}'
     parts.append('  # --- services ------------------------------------------------------------\n')
     parts += [

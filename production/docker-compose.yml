@@ -154,7 +154,7 @@ services:
   # --- services ------------------------------------------------------------
   accounts:
     <<: *marketplace
-    command: gunicorn marketplace.accounts.wsgi:application -b 0.0.0.0:8000 -w 3 --threads 1 --access-logfile - --graceful-timeout 20
+    command: gunicorn marketplace.accounts.wsgi:application -b 0.0.0.0:8000 -w 3 --threads 1 --access-logfile - --graceful-timeout 20 --no-control-socket
     environment:
       MARKETPLACE_CONFIG: /app/config/accounts.toml
       OTEL_SERVICE_NAME: accounts
@@ -266,7 +266,7 @@ services:
 
   payments:
     <<: *marketplace
-    command: gunicorn marketplace.payments.app:app -b 0.0.0.0:8000 -w 2 --threads 1 --access-logfile - --graceful-timeout 20
+    command: gunicorn marketplace.payments.app:app -b 0.0.0.0:8000 -w 2 --threads 1 --access-logfile - --graceful-timeout 20 --no-control-socket
     environment:
       MARKETPLACE_CONFIG: /app/config/payments.toml
       OTEL_SERVICE_NAME: payments
@@ -293,7 +293,7 @@ services:
 
   orders:
     <<: *marketplace
-    command: gunicorn marketplace.orders.app:app -b 0.0.0.0:8000 -w 3 --threads 4 --access-logfile - --graceful-timeout 20
+    command: gunicorn marketplace.orders.app:app -b 0.0.0.0:8000 -w 3 --threads 4 --access-logfile - --graceful-timeout 20 --no-control-socket
     environment:
       MARKETPLACE_CONFIG: /app/config/orders.toml
       OTEL_SERVICE_NAME: orders
