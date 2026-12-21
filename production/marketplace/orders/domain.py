@@ -10,6 +10,7 @@ from typing import Any
 
 import sqlalchemy as sa
 from remote_framework.concurrency import capture
+from remote_framework.deadlines import compensating
 from remote_framework.exceptions import RemoteNotFound
 from remote_framework.flask import remote_client
 from remote_framework.handler import InvalidInput
@@ -170,7 +171,11 @@ def on_create(values):
         logger.warning('order creation failed; compensating',
                        extra={'data': {'reference': ref, 'reserved': len(reserved),
                                        'charged': charge is not None}})
-        _compensate(attempt, ref, reserved, charge)
+        # The undo gets a budget of its own: the usual reason to be here is that
+        # the request's deadline ran out, and under it the release would be
+        # refused before it is sent, leaving the stock reserved.
+        with compensating():
+            _compensate(attempt, ref, reserved, charge)
         raise
     logger.info('order confirmed', extra={'data': {'reference': ref, 'total': str(total)}})
 
