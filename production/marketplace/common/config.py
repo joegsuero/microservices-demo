@@ -9,7 +9,7 @@ the environment, but whole (a JSON that replaces the one in the file). What
 changes between environments is almost always only where each service lives,
 and repeating every target's keys and timeouts in each deployment just to
 change a host is how staging and production drift apart. See
-PRODUCTION_FINDINGS.md (P-05).
+docs/findings/PRODUCTION_FINDINGS.md (P-05).
 """
 
 from __future__ import annotations
