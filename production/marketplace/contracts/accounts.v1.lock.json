@@ -29,7 +29,8 @@
       "addresses": 4,
       "email": 2,
       "id": 1,
-      "name": 3
+      "name": 3,
+      "password": 6
     },
     "CustomerPage": {
       "count": 1,
@@ -53,10 +54,6 @@
     "Session": {
       "valid": 1
     },
-    "SetPasswordCustomerRequest": {
-      "password": 2,
-      "pk": 1
-    },
     "UpdateCustomerRequest": {
       "fields": 3,
       "partial": 4,
@@ -64,7 +61,12 @@
       "values": 2
     }
   },
-  "reserved": {},
+  "reserved": {
+    "SetPasswordCustomerRequest": [
+      1,
+      2
+    ]
+  },
   "service": "accounts",
   "version": "v1"
 }

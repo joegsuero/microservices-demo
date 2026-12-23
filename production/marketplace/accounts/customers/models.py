@@ -9,8 +9,8 @@ class Customer(models.Model):
     addresses = models.JSONField(default=list)
     accepts_emails = models.BooleanField(default=True)
     created = models.DateTimeField(auto_now_add=True)
-    # Outside the contract: it never goes over the network.
-    password_hash = models.CharField(max_length=256, default='')
+    # The hash. In the contract it is write-only, so it is in no answer.
+    password = models.CharField(max_length=128, default='')
 
     class Meta:
         app_label = 'customers'

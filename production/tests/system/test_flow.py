@@ -28,8 +28,8 @@ def test_signup_session_and_profile():
     r = api('POST', '/v1/sessions', json={'email': email, 'password': 'a-long-password'})
     api.token = r.json()['token']
     assert api('GET', '/v1/me').json()['email'] == email
-    # The hash lives in a column outside the contract: it never goes over the network.
-    assert 'password_hash' not in api('GET', '/v1/me').text
+    # Write-only in the contract: accounts doesn't send it even to the gateway.
+    assert 'password' not in api('GET', '/v1/me').text
 
 
 def test_repeated_signup_is_a_400_naming_the_field():
@@ -40,6 +40,16 @@ def test_repeated_signup_is_a_400_naming_the_field():
     r = api('POST', '/v1/signup', json=data)
     assert r.status_code == 400, r.text
     assert 'email' in r.text
+
+
+def test_a_password_that_is_refused_leaves_no_customer_behind():
+    """The password goes in the create itself: there is no half-made account."""
+    api = Api()
+    email = f'short-{uuid.uuid4().hex[:8]}@example.com'
+    data = {'email': email, 'name': 'Short', 'password': 'short'}
+    assert api('POST', '/v1/signup', json=data).status_code == 422
+    assert sql('accounts', f"select count(*) from customers_customer where email = '{email}'"
+               ) == [['0']]
 
 
 def test_catalog_with_stock_and_search():
@@ -61,8 +71,7 @@ def test_full_order_with_charge_email_and_cancellation(api: Api):
     assert order['status'] == 'confirmed'
     assert order['total'] == '3090.00'
     assert stock('HOSE-004') == (12, 2)
-    # The charge carries the order's reference, not its id: the create hook
-    # doesn't know the id the store will assign (P-06).
+    # The charge carries the order's reference: it is made before the order has an id.
     ref = sql('orders', f"select reference from orders where id = {order['id']}")[0][0]
     assert sql('payments', f"select status from charges where \"order\" = '{ref}'"
                ) == [['authorized']]

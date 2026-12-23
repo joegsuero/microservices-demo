@@ -4,8 +4,7 @@
   "messages": {
     "ConfirmStockRequest": {
       "order": 3,
-      "pk": 1,
-      "quantity": 2
+      "pk": 1
     },
     "CreateStockRequest": {
       "fields": 2,
@@ -31,8 +30,7 @@
     },
     "ReleaseStockRequest": {
       "order": 3,
-      "pk": 1,
-      "quantity": 2
+      "pk": 1
     },
     "ReserveStockRequest": {
       "order": 3,
@@ -61,7 +59,14 @@
       "values": 2
     }
   },
-  "reserved": {},
+  "reserved": {
+    "ConfirmStockRequest": [
+      2
+    ],
+    "ReleaseStockRequest": [
+      2
+    ]
+  },
   "service": "inventory",
   "version": "v1"
 }

@@ -108,6 +108,7 @@ def stock(sku: str) -> tuple[int, int]:
 
 
 def set_stock(sku: str, quantity: int) -> None:
+    sql('inventory', f"delete from reservations where sku = '{sku}'")
     sql('inventory', f"update stocks set quantity = {quantity}, reserved = 0 "
                      f"where sku = '{sku}'")
 

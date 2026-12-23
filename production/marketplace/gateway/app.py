@@ -78,10 +78,8 @@ class Credentials(BaseModel):
 
 @app.post('/v1/signup', status_code=201)
 async def sign_up(data: SignUp, a=Depends(accounts)):
-    # Two calls, not atomic: the contract can't take the password on create
-    # without exposing it on reads (there are no write-only fields, P-02).
-    customer = await a.Customer.acreate(email=data.email.lower(), name=data.name)
-    await a.Customer.aset_password(customer.id, password=data.password)
+    customer = await a.Customer.acreate(email=data.email.lower(), name=data.name,
+                                        password=data.password)
     return {'id': customer.id, 'email': customer.email}
 
 

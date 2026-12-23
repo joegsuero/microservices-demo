@@ -57,9 +57,7 @@ def test_the_same_key_with_another_body_is_rejected(api: Api):
     bulb = product('BULB-008')
     assert api.order([(bulb, 1)], key=key).status_code == 201
     r = api.order([(bulb, 2)], key=key)
-    # orders answers 422; install_error_handlers turns it into a 400 and nests
-    # {"detail": {"detail": [...]}} (P-16).
-    assert r.status_code in (400, 422), r.text
+    assert r.status_code == 422, r.text
     assert 'different request' in r.text
 
 

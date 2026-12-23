@@ -10,7 +10,7 @@ ways in, depending on what you want to see:
 | What it is | 4 services in Django, Flask and FastAPI | 7 services set up as for production |
 | What it shows | one contract shared by three frameworks, HTTP or gRPC per target | Postgres, Redis, signed calls per pair of services, deadlines, circuit breakers, an outbox, traces, JSON logs, secrets in files |
 | How it runs | `python shop.py`, no Docker | `docker compose up` |
-| Tests | 72, about 10 seconds | 26 system tests against the running stack, in CI on every push |
+| Tests | 72, about 10 seconds | 28 system tests against the running stack, in CI on every push |
 
 Both also serve as the framework's test bench: what they found while
 putting remote-framework to the test is kept as [the story at the end](#how-the-framework-was-tested).
@@ -106,7 +106,7 @@ python bench/measure.py     # latencies: by hand, framework over HTTP, framework
 JWT for end users, and accounts, catalog, inventory, payments, orders and
 notifications behind it, each on the framework adapter that suits it
 (Django, FastAPI, Flask, gRPC, a worker). Orders runs a saga with
-compensation and an outbox; every call between services is signed for its
+undos that outlive the process and an outbox; every call between services is signed for its
 pair and carries a deadline; secrets come from files.
 
 ```bash

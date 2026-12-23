@@ -26,7 +26,7 @@ it found is in [`docs/findings/PRODUCTION_FINDINGS.md`](../docs/findings/PRODUCT
 | `marketplace/<service>/` | each service; `common/` holds configuration, logs, traces, database and injectable faults |
 | `config/<service>.toml` | each service's framework settings |
 | `scripts/` | `make_secrets.py` (generates and rotates secrets), `compose.py` (generates `docker-compose.yml`), `wheels.sh` (offline image) |
-| `tests/system/` | 26 tests against the running stack: flow, concurrency, resilience, security |
+| `tests/system/` | 28 tests against the running stack: flow, concurrency, resilience, security |
 
 ## What the framework provides
 
@@ -39,6 +39,9 @@ Things that used to be written by hand here and now come from
 | The tables | `table_for(Contract.Resource, metadata)` in each `domain.py`, with the digits and the unique columns in `types=` and `unique=` | four `sa.Table` that repeated every field |
 | Ready for traffic | `/api/_ready` (inventory: `/_ready`), which checks the table and Redis; the gateway only checks its own Redis | a `select 1` per service, and the gateway asking the other four |
 | Refusals with a code | `OutOfStock`, `CardDeclined` and `OrderClosed` in the contracts, raised by the service that refuses and caught as the same class two services away; the gateway chooses which ones the public sees | a 400 whose reason was only in its text |
+| The event with the order | `with_the_write` in `orders/domain.py`: the outbox row goes in the order's own transaction | a copy of the store's `create` and `update` |
+| Undoing a create | `undo_later` and `@undo_step`: each step's undo is recorded in Redis before the step, and the relay runs what a dead process left | a `try`/`except` in memory; a crash halfway left stock reserved for good |
+| The password | `Field(write_only=True)`: it goes in the create, and never in an answer | a second call, which could fail and leave an account without a password |
 | JSON logs | `common/logs.py`: `ContextFilter` and `JsonFormatter`, with `extra={'data': ...}` | our own formatter |
 
 ## Running it
@@ -84,7 +87,9 @@ relay) and take a little over a minute in total. Without
 python scripts/make_secrets.py && python scripts/compose.py
 ```
 
-and add the target to `REMOTE_SERVICES` in `config/<service>.toml`.
+and add the target to `REMOTE_SERVICES` in `config/<service>.toml`. To change
+only where a target lives, set `REMOTE_SERVICES__<TARGET>__URL` in the
+environment.
 
 ## Rotating a signing key
 

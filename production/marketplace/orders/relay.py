@@ -5,8 +5,9 @@
 Several replicas can run at once: `FOR UPDATE SKIP LOCKED` shares out the
 rows. If Redis is down, the events wait in the table.
 
-Every minute it also reconciles: it refunds the charges left authorized
-with no order (a create that failed while payments was still working).
+Every minute it also reconciles: it runs the undos left behind by a process
+that died halfway through a create, or whose undo failed, and refunds the
+charges that payments finished once nobody was waiting for them.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import threading
 import time
 
 import redis
+from remote_framework.saga import reconcile
 
 from marketplace.common import db, logs
 
@@ -34,9 +36,10 @@ def _reconcile() -> None:
     # outside a request they need its context.
     from .app import app
     with app.app_context(), db.engine().connect() as connection:
-        n = reconcile_charges(connection, seconds=AGE_S)
-    if n:
-        logger.warning('orphan charges refunded', extra={'data': {'n': n}})
+        undos = reconcile(older_than=AGE_S)
+        charges = reconcile_charges(connection, seconds=AGE_S)
+    if undos.undone or undos.failed or charges:
+        logger.warning('reconciled', extra={'data': dict(undos.as_dict(), charges=charges)})
 
 
 def main() -> None:
