@@ -6,6 +6,8 @@ REMOTE_MODEL_SECURITY_PROFILE = "internal"
 REMOTE_MODEL_REDIS_URL = { file = "/run/secrets/redis-url" }
 REMOTE_MODEL_SIGNATURE_NONCE_STORE = "remote_framework.redis.RedisNonceStore"
 REMOTE_MODEL_IDEMPOTENCY_STORE = "remote_framework.redis.RedisIdempotencyStore"
+# What a create has to undo waits here until it is written (`undo_later`).
+REMOTE_MODEL_UNDO_JOURNAL = "remote_framework.redis.RedisUndoJournal"
 REMOTE_MODEL_INSTRUMENTATION = "remote_framework.otel.OpenTelemetryInstrumentation"
 REMOTE_MODEL_DEADLINE = 8
 REMOTE_MODEL_SIGNATURE_MAX_AGE = 60

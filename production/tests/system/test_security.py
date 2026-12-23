@@ -57,8 +57,7 @@ def test_the_contract_decides_who_may_do_what():
 import json
 from marketplace.common.config import configure_service
 configure_service('notifications')
-# `from remote_framework import client` gives the module (P-17)
-from remote_framework.client import client
+from remote_framework import client
 from marketplace.contracts import Orders
 o = client(Orders)
 try:

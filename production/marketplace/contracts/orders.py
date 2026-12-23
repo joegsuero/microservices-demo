@@ -42,10 +42,8 @@ class Orders:
                 # here, it reaches the gateway as it is, and the gateway's client.
                 errors={'create': [OutOfStock, CardDeclined]}):
         id: int = Field(pk=True)
-        # Set by whoever creates the order, one per purchase: the idempotency
-        # keys of the reservations and the charge come from it. The create hook
-        # sees neither the request's `Idempotency-Key` nor the id the order will
-        # get, so without it a repeated create would reserve again.
+        # Set by whoever creates the order, one per purchase: it names the
+        # purchase in inventory and payments before the order has an id.
         reference: str = Field(max_length=64, pattern=r'^[A-Za-z0-9_-]{8,64}$',
                                filterable=True)
         customer: int = Field(ref='accounts.Customer', filterable=True)

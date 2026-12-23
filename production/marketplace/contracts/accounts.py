@@ -36,14 +36,10 @@ class Accounts:
         accepts_emails: bool = Field(default=True)
         created: datetime = Field(read_only=True)
 
-        # The password is not a field: the contract has no write-only fields,
-        # so it travels as an action parameter and is stored (its hash) in a
-        # column the contract doesn't know about.
-        @action()
-        def set_password(self, password: Annotated[str, Field(min_length=10, max_length=128)]
-                         ) -> Customer: ...
+        # Taken on a create or an update and never in an answer. The hooks store
+        # its hash.
+        password: str = Field(write_only=True, min_length=10, max_length=128)
 
-        # Not idempotent on purpose: with an idempotency key, the adapter
-        # stores the SHA-256 fingerprint of the body (which holds the password) in Redis.
         @action()
-        def authenticate(self, password: Annotated[str, Field(max_length=128)]) -> Session: ...
+        def authenticate(self, password: Annotated[
+            str, Field(write_only=True, max_length=128)]) -> Session: ...

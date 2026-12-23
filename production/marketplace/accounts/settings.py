@@ -1,15 +1,15 @@
 """Django settings for accounts.
 
 The framework settings come from the same `config/accounts.toml` the other
-services use. `configure()` can't be used with Django (its settings rule), so
-the file is read with `FileSource` and dumped here (P-04).
+services use, with the environment on top. Django reads its own settings
+first, so here it is `load_settings()` and not `configure()`.
 """
 
 from __future__ import annotations
 
 import os
 
-from remote_framework.config import FileSource
+from remote_framework.django import load_settings
 
 from marketplace.common import logs, observability
 from marketplace.common.config import config_path
@@ -17,10 +17,7 @@ from marketplace.common.config import config_path
 logs.configure('accounts')
 observability.configure('accounts')
 
-globals().update(FileSource(config_path('accounts')).read())
-for _name, _value in os.environ.items():
-    if _name.startswith('REMOTE_MODEL_'):
-        raise RuntimeError(f'{_name}: Django does not read the environment; put it in the file')
+load_settings(config_path('accounts'), globals(), from_env=True)
 
 with open(os.environ['DJANGO_SECRET_KEY_FILE'], encoding='utf-8') as _f:
     SECRET_KEY = _f.read().strip()

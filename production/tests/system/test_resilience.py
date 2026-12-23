@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from conftest import Api, compose, healthy, product, set_stock, sql, stock, wait_for
@@ -68,6 +69,26 @@ def test_slow_payments_runs_out_the_deadline_without_leaving_money_charged(api: 
     assert duration < 11, duration
     assert stock('CABL-007') == (7, 1)
     assert not (set(_charges_without_order()) - before)
+
+
+def test_an_order_whose_process_dies_halfway_gives_the_stock_back(api: Api, chaos_enabled,
+                                                                   clean_stock):
+    """Killed between the reservation and the order: the relay runs the undo it left."""
+    chaos_enabled('payments', latency_ms=4000)
+    with ThreadPoolExecutor(1) as background:
+        response = background.submit(api.order, [(clean_stock, 2)])
+        wait_for(lambda: stock('CABL-007') == (7, 2), 5, 0.2)
+        compose('kill', 'orders')
+        compose('start', 'orders')
+        chaos_enabled('payments')
+        # The gateway asks again within its deadline, or gives up: either way
+        # no unit stays set aside for an order that does not exist.
+        written = 1 if response.result().status_code == 201 else 0
+    wait_for(lambda: healthy('orders'), 60)
+    wait_for(lambda: stock('CABL-007') == (7, 2 * written), 60, 2)
+    wait_for(lambda: not _charges_without_order(), 60, 2)
+    # The gateway's circuits to orders are tried again after 10 s.
+    wait_for(lambda: api.order([(clean_stock, 1)]).status_code == 201, 40, 2)
 
 
 def test_payments_stopped_opens_the_circuit_and_recovers(api: Api, clean_stock):

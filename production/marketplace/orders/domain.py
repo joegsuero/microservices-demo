@@ -4,18 +4,18 @@ from __future__ import annotations
 
 import json
 import logging
-import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any
 
 import sqlalchemy as sa
+from remote_framework import attempt_key, with_the_write
 from remote_framework.concurrency import capture
-from remote_framework.deadlines import compensating
 from remote_framework.exceptions import RemoteNotFound
 from remote_framework.flask import remote_client
 from remote_framework.handler import InvalidInput
-from remote_framework.sqlalchemy_store import SQLAlchemyStore, table_for
+from remote_framework.saga import undo_later, undo_step
+from remote_framework.sqlalchemy_store import table_for
 
+from marketplace.common import db
 from marketplace.contracts import Accounts, Catalog, Inventory, Orders, Payments
 from marketplace.contracts.orders import OrderClosed
 
@@ -45,52 +45,16 @@ def _now():
     return datetime.now(timezone.utc)
 
 
-def _event(type_: str, **data) -> dict:
-    context = capture()
-    # The HTTP request's deadline is not the one of the email sent later:
-    # `capture()` always carries it and there is no way to ask it not to (P-11).
-    context.pop('deadline_ms', None)
-    return {'type': type_, 'data': dict(data, context=context), 'created': _now()}
+def _publish(type_: str, **data) -> None:
+    """Leaves the event in the outbox, in the transaction that writes the order."""
+    # The request's deadline stays behind: the email is sent long after it.
+    context = capture(deadline=False)
 
-
-class OrderStore(SQLAlchemyStore):
-    """The framework's store, plus the event in the same transaction.
-
-    Subclassing is needed: a hook runs outside the store's transaction, and
-    `SQLAlchemyStore` doesn't let you add rows to it (P-09). It copies the
-    few lines of the framework's `create` and `update`.
-    """
-
-    def create(self, values: dict[str, Any]) -> dict[str, Any]:
-        event = values.pop('_event', None)
-        with self.engine.begin() as connection:
-            result = connection.execute(sa.insert(self.table).values(**self._in(values)))
-            pk = result.inserted_primary_key[0]
-            if event:
-                event['data']['order'] = pk
-                connection.execute(sa.insert(outbox).values(**event))
-        return self.get(pk)
-
-    def update(self, pk, values, expected=None):
-        event = values.pop('_event', None)
-        if event is None:
-            return super().update(pk, values, expected)
-        condition = [self._pk == pk] + [
-            self.table.c[n] == v for n, v in self._in(
-                {n: v for n, v in (expected or {}).items()
-                 if not self.resource.field(n).stored_as_json}).items()]
-        with self.engine.begin() as connection:
-            updated = connection.execute(sa.update(self.table).where(*condition)
-                                         .values(**self._in(values))).rowcount
-            if updated:
-                event['data']['order'] = pk
-                connection.execute(sa.insert(outbox).values(**event))
-        if not updated:
-            from remote_framework.handler import Conflict
-            if expected and self.get(pk) is not None:
-                raise Conflict(f'Order {pk} changed while it was being read')
-            return None
-        return self.get(pk)
+    def step(order, connection):
+        connection.execute(sa.insert(outbox).values(
+            type=type_, created=_now(),
+            data=dict(data, order=order['id'], context=context)))
+    with_the_write(step)
 
 
 # --- the clients: the Flask app's (RemoteFramework), one per service -----------------
@@ -111,14 +75,48 @@ def payments():
     return remote_client(Payments)
 
 
-# --- creating an order: a saga with compensation ----------------------------------------
+# --- creating an order: a saga ------------------------------------------------------------
+#
+# Each step on another service records its undo before it is taken. If the
+# create fails, the framework runs what was recorded, last first; if this
+# process dies halfway, the record waits in Redis and the relay runs it.
+
+def _charge_of(ref) -> int | None:
+    """The charge of the order written with this reference, or None without an order."""
+    with db.engine().connect() as connection:
+        return connection.execute(
+            sa.select(orders.c.charge).where(orders.c.reference == ref)).scalar()
+
+
+def _no_order(ref, **_) -> bool:
+    return _charge_of(ref) is None
+
+
+@undo_step('release-stock', still_needed=_no_order)
+def release_stock(ref, sku, key):
+    # Safe if the reservation never happened: inventory knows what the order holds.
+    # With an order written, this was a second create of the same purchase, and
+    # what is reserved is that order's.
+    if _no_order(ref):
+        inventory().Stock.release(sku, order=ref, idempotency_key=key)
+
+
+@undo_step('refund-charge', still_needed=_no_order)
+def refund_charge(ref, key):
+    # By the reference and not by the charge's id: if payments didn't answer (a
+    # timeout), the charge may have gone through and nobody here knows its id.
+    kept = _charge_of(ref)
+    for c in payments().Charge.objects.filter(order=ref, status='authorized'):
+        if c.id != kept:
+            payments().Charge.refund(c.id, idempotency_key=f'{key}-{c.id}')
+
 
 def on_create(values):
     """Customer, prices, reservations and charge; if something fails, what was done is undone.
 
-    Each remote step carries an idempotency key derived from the
-    `reference`: if the caller repeats the create (a timeout, a retry from
-    the gateway), the reservations and the charge are not repeated.
+    Each step's key belongs to this attempt (`attempt_key`), not to the order: if
+    the create fails and is undone, and the caller repeats it, a per-order key
+    would return the reservation already released as if it still held (P-12).
     """
     ref = values['reference']
     lines = values['lines']
@@ -149,80 +147,33 @@ def on_create(values):
              for line in lines for p in [products[line['product']]]]
     total = sum(i['subtotal'] for i in items)
 
-    # Each step's keys belong to this attempt, not to the order: if the create
-    # fails and is compensated, and the caller repeats it with the same key, a
-    # per-order key would return the already released reservation as if it
-    # still held, and the order would be confirmed with no stock (P-12).
-    attempt = f'{ref}-{uuid.uuid4().hex[:8]}'
-    reserved, charge = [], None
-    try:
-        for i in items:
-            inventory().Stock.reserve(i['sku'], quantity=i['quantity'], order=ref,
-                                      idempotency_key=f'{attempt}-reserve-{i["sku"]}')
-            reserved.append(i)
-        charge = payments().Charge.create(order=ref, customer=values['customer'], amount=total,
-                                          currency=currencies.pop(),
-                                          idempotency_key=f'{attempt}-charge')
-        yield dict(values, items=items, total=total, currency=charge.currency, charge=charge.id,
-                   created=_now(),
-                   _event=_event('order_confirmed', reference=ref))
-    except BaseException:
-        logger.warning('order creation failed; compensating',
-                       extra={'data': {'reference': ref, 'reserved': len(reserved),
-                                       'charged': charge is not None}})
-        # The undo gets a budget of its own: the usual reason to be here is that
-        # the request's deadline ran out, and under it the release would be
-        # refused before it is sent, leaving the stock reserved.
-        with compensating():
-            _compensate(attempt, ref, reserved, charge)
-        raise
+    for i in items:
+        undo_later('release-stock', ref=ref, sku=i['sku'],
+                   key=attempt_key(f'release-{i["sku"]}'))
+        inventory().Stock.reserve(i['sku'], quantity=i['quantity'], order=ref,
+                                  idempotency_key=attempt_key(f'reserve-{i["sku"]}'))
+    undo_later('refund-charge', ref=ref, key=attempt_key('refund'))
+    charge = payments().Charge.create(order=ref, customer=values['customer'], amount=total,
+                                      currency=currencies.pop(),
+                                      idempotency_key=attempt_key('charge'))
+    _publish('order_confirmed', reference=ref)
+    yield dict(values, items=items, total=total, currency=charge.currency, charge=charge.id,
+               created=_now())
     logger.info('order confirmed', extra={'data': {'reference': ref, 'total': str(total)}})
 
 
-def _compensate(attempt, ref, reserved, charge):
-    """Undoes what was done. Each step on its own: one failure doesn't stop the others.
-
-    If the charge didn't answer (a timeout), it may have gone through anyway:
-    it is looked up by the reference. One that payments finishes after this
-    lookup is refunded by the reconciliation (`reconcile_charges`).
-    """
-    charges = [charge] if charge is not None else []
-    if charge is None:
-        try:
-            charges = list(payments().Charge.objects.filter(order=ref, status='authorized'))
-        except Exception:
-            logger.exception('could not look up the charge; left for reconciliation',
-                             extra={'data': {'reference': ref}})
-    for c in charges:
-        try:
-            payments().Charge.refund(c.id, idempotency_key=f'{attempt}-refund-{c.id}')
-        except Exception:
-            logger.exception('could not refund; left for reconciliation',
-                             extra={'data': {'reference': ref, 'charge': c.id}})
-    for i in reserved:
-        try:
-            inventory().Stock.release(i['sku'], quantity=i['quantity'], order=ref,
-                                      idempotency_key=f'{attempt}-release-{i["sku"]}')
-        except Exception:
-            # Inventory keeps no record of reservations per order, so this can't
-            # be reconciled later: it is the leak the framework doesn't prevent (P-13).
-            logger.exception('could not release; stock held',
-                             extra={'data': {'reference': ref, 'sku': i['sku']}})
-
-
 def reconcile_charges(connection, seconds: float = 120) -> int:
-    """Refunds authorized charges whose order doesn't exist or is cancelled.
+    """Refunds the authorized charges that are not of an order, or of a cancelled one.
 
-    The relay runs it every minute. It is what a durable saga would do on its
-    own: here it has to be written by hand because the hook's compensation
-    lives in memory (P-13).
+    What no undo can see: a charge that payments finishes after its undo
+    looked for it and found none. The relay runs it every minute.
     """
     cutoff = datetime.now(timezone.utc) - timedelta(seconds=seconds)
-    alive = {row.reference for row in connection.execute(
-        sa.select(orders.c.reference).where(orders.c.status != 'cancelled'))}
+    kept = set(connection.scalars(
+        sa.select(orders.c.charge).where(orders.c.status != 'cancelled')))
     done = 0
     for c in payments().Charge.objects.filter(status='authorized'):
-        if c.order in alive or c.created > cutoff:
+        if c.id in kept or c.created > cutoff:
             continue
         payments().Charge.refund(c.id, idempotency_key=f'reconcile-{c.id}')
         logger.warning('orphan charge refunded', extra={'data': {'charge': c.id,
@@ -244,10 +195,10 @@ def cancel(record, reason=''):
     # writing, the framework repeats it): that's why each step carries its key.
     payments().Charge.refund(record['charge'], idempotency_key=f'{ref}-refund')
     for i in record['items']:
-        inventory().Stock.release(i['sku'], quantity=i['quantity'], order=ref,
+        inventory().Stock.release(i['sku'], order=ref,
                                   idempotency_key=f'{ref}-release-{i["sku"]}')
-    return {'status': 'cancelled', 'cancel_reason': reason,
-            '_event': _event('order_cancelled', reference=ref)}
+    _publish('order_cancelled', reference=ref)
+    return {'status': 'cancelled', 'cancel_reason': reason}
 
 
 def ship(record):
@@ -258,7 +209,7 @@ def ship(record):
                           state=record['status'])
     ref = record['reference']
     for i in record['items']:
-        inventory().Stock.confirm(i['sku'], quantity=i['quantity'], order=ref,
+        inventory().Stock.confirm(i['sku'], order=ref,
                                   idempotency_key=f'{ref}-confirm-{i["sku"]}')
     return {'status': 'shipped'}
 

@@ -37,13 +37,14 @@ class Inventory:
         reserved: int = Field(read_only=True, initial=0)
         updated: datetime = Field(read_only=True)
 
-        # None is idempotent on its own: the caller passes an
-        # `idempotency_key` derived from the order and the line.
+        # Inventory knows what each order holds, so an order gives back or takes out
+        # exactly what it set aside, and an undo of a reservation that never
+        # happened releases nothing of anybody else's.
         @action(errors=[OutOfStock])
         def reserve(self, quantity: Units, order: Reference) -> Stock: ...
 
         @action()
-        def release(self, quantity: Units, order: Reference) -> Stock: ...
+        def release(self, order: Reference) -> Stock: ...
 
         @action()
-        def confirm(self, quantity: Units, order: Reference) -> Stock: ...
+        def confirm(self, order: Reference) -> Stock: ...
