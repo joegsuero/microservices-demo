@@ -1,5 +1,6 @@
 {
   "format": 1,
+  "idempotent": [],
   "messages": {
     "Address": {
       "city": 2,
@@ -32,6 +33,7 @@
     },
     "CustomerPage": {
       "count": 1,
+      "next_cursor": 3,
       "results": 2
     },
     "Empty": {},
@@ -39,6 +41,7 @@
       "pk": 1
     },
     "ListCustomerRequest": {
+      "cursor": 8,
       "email": 1,
       "email__in": 2,
       "exclude__email": 3,

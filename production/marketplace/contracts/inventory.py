@@ -10,10 +10,16 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-from remote_framework import Field, Resource, action, service
+from remote_framework import DomainError, Field, Resource, action, service
 
 Units = Annotated[int, Field(ge=1, le=1000)]
 Reference = Annotated[str, Field(max_length=64)]
+
+
+class OutOfStock(DomainError, status=409):
+    """There are not enough units left."""
+    sku: str
+    available: int = Field(ge=0)
 
 
 @service(name='inventory', version='v1')
@@ -33,7 +39,7 @@ class Inventory:
 
         # None is idempotent on its own: the caller passes an
         # `idempotency_key` derived from the order and the line.
-        @action()
+        @action(errors=[OutOfStock])
         def reserve(self, quantity: Units, order: Reference) -> Stock: ...
 
         @action()

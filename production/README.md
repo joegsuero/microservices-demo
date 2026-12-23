@@ -26,19 +26,19 @@ it found is in [`docs/findings/PRODUCTION_FINDINGS.md`](../docs/findings/PRODUCT
 | `marketplace/<service>/` | each service; `common/` holds configuration, logs, traces, database and injectable faults |
 | `config/<service>.toml` | each service's framework settings |
 | `scripts/` | `make_secrets.py` (generates and rotates secrets), `compose.py` (generates `docker-compose.yml`), `wheels.sh` (offline image) |
-| `tests/system/` | 25 tests against the running stack: flow, concurrency, resilience, security |
+| `tests/system/` | 26 tests against the running stack: flow, concurrency, resilience, security |
 
 ## What the framework provides
 
-Since the framework release that added user JWT checks, tables declared from
-contracts, readiness probes and JSON logging, four things that used to be
-written by hand here come from `remote-framework`:
+Things that used to be written by hand here and now come from
+`remote-framework`:
 
 | What | Where | Before |
 |:--|:--|:--|
 | The user's JWT | `gateway/security.py`: `bearer(secret=..., issuer=..., audience=...)`, with `aud` in the tokens it issues | our own check with PyJWT |
 | The tables | `table_for(Contract.Resource, metadata)` in each `domain.py`, with the digits and the unique columns in `types=` and `unique=` | four `sa.Table` that repeated every field |
 | Ready for traffic | `/api/_ready` (inventory: `/_ready`), which checks the table and Redis; the gateway only checks its own Redis | a `select 1` per service, and the gateway asking the other four |
+| Refusals with a code | `OutOfStock`, `CardDeclined` and `OrderClosed` in the contracts, raised by the service that refuses and caught as the same class two services away; the gateway chooses which ones the public sees | a 400 whose reason was only in its text |
 | JSON logs | `common/logs.py`: `ContextFilter` and `JsonFormatter`, with `extra={'data': ...}` | our own formatter |
 
 ## Running it

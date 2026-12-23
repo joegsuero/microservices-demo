@@ -16,10 +16,13 @@ def test_never_sells_more_than_there_is(api: Api):
         responses = list(threads.map(lambda _: api.order([(ladder, 1)]), range(20)))
     codes = sorted(r.status_code for r in responses)
     assert codes.count(201) == 5, codes
-    # The ones that don't fit: a 400 with the reason per field. With heavy
-    # contention on the same row, some exhaust the action's optimistic
-    # retries and get a 409 (P-15); never a 500 or an oversell.
-    assert set(codes) <= {201, 400, 409}, [r.text for r in responses if r.status_code >= 500]
+    # The ones that don't fit: a 409 that says why. With heavy contention on
+    # the same row, some may exhaust the action's optimistic retries and get a
+    # 409 without a code (P-15); never a 500 or an oversell.
+    assert set(codes) <= {201, 409}, [r.text for r in responses if r.status_code >= 500]
+    sold_out = [r.json() for r in responses if r.json().get('code') == 'out_of_stock']
+    assert sold_out
+    assert all(error['data'] == {'sku': 'LADD-009', 'available': 0} for error in sold_out)
     assert stock('LADD-009') == (5, 5)
 
 

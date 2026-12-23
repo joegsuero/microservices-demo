@@ -1,5 +1,6 @@
 {
   "format": 1,
+  "idempotent": [],
   "messages": {
     "CreateProductRequest": {
       "fields": 2,
@@ -16,6 +17,7 @@
       "category__in": 8,
       "currency": 19,
       "currency__in": 20,
+      "cursor": 31,
       "exclude__active": 25,
       "exclude__active__in": 26,
       "exclude__category": 9,
@@ -64,6 +66,7 @@
     },
     "ProductPage": {
       "count": 1,
+      "next_cursor": 3,
       "results": 2
     },
     "UpdateProductRequest": {

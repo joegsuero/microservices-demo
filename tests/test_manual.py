@@ -7,6 +7,7 @@ import pytest
 from common import topology
 from common.connection import connect
 from contracts import Catalog, Inventory
+from contracts.inventory import OutOfStock
 from manual import manual_client as by_hand
 from manual import with_framework as fw
 
@@ -40,6 +41,10 @@ def test_both_versions_reserve_and_fail_the_same(services):
     fw.reserve(framework['inventory'], 'SCRW-30', 3)
     assert fw.stock(framework['inventory'], ['SCRW-30'])[0].reserved == before + 5
     by_hand.release(manual['inventory'], 'SCRW-30', 5)
-    with pytest.raises(by_hand.Invalid) as error:
+    # By hand it is a status and a dict to look into; with the contract, a class.
+    with pytest.raises(by_hand.RemoteError) as error:
         by_hand.reserve(manual['inventory'], 'SCRW-30', 10_000)
-    assert 'quantity' in error.value.data
+    with pytest.raises(OutOfStock) as refused:
+        fw.reserve(framework['inventory'], 'SCRW-30', 10_000)
+    assert error.value.data['code'] == 'out_of_stock'
+    assert error.value.data['data']['available'] == refused.value.available

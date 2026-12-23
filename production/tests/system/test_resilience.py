@@ -36,14 +36,17 @@ def test_payment_provider_down_is_a_503_and_releases_the_stock(api: Api, chaos_e
     assert api.order([(clean_stock, 2)]).status_code == 201
 
 
-def test_declined_charge_is_a_400_with_the_reason(api: Api, chaos_enabled):
+def test_a_declined_charge_says_so_and_gives_the_stock_back(api: Api, chaos_enabled):
     set_stock('DRIL-002', 3)
+    set_stock('BULB-008', 200)
     r = api.order([(product('DRIL-002'), 3), (product('BULB-008'), 50)])  # 34 170 DOP
     assert r.status_code == 201, r.text
     set_stock('DRIL-002', 50)
     r = api.order([(product('DRIL-002'), 11)])   # 53 790 DOP > limit of 50 000
-    assert r.status_code == 400, r.text
-    assert 'limit' in r.text
+    # What payments refused with, two services away.
+    assert r.status_code == 402, r.text
+    assert (r.json()['code'], r.json()['data']) == (
+        'card_declined', {'reason': 'limit_exceeded'})
     assert stock('DRIL-002') == (50, 0)
 
 

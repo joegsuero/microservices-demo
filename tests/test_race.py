@@ -26,10 +26,11 @@ import pytest
 import sqlalchemy as sa
 from remote_framework import contract_of
 from remote_framework.exceptions import ConfigurationError
-from remote_framework.handler import HandlerError, InvalidInput, ResourceHandler
+from remote_framework.handler import HandlerError, ResourceHandler
 from remote_framework.sqlalchemy_store import SQLAlchemyStore
 
 from contracts import Inventory
+from contracts.inventory import OutOfStock
 from services.inventory_fastapi import domain
 
 RESOURCE = contract_of(Inventory).resource('Stock')
@@ -54,7 +55,7 @@ def _burst(store):
         try:
             handler.act('X-1', 'reserve', {'quantity': 1})
             confirmed.append(1)
-        except InvalidInput:
+        except OutOfStock:
             sold_out.append(1)
         except HandlerError as error:
             assert error.status == 409

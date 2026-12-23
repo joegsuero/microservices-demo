@@ -3,7 +3,13 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from remote_framework import Field, Resource, action, service
+from remote_framework import DomainError, Field, Resource, action, service
+
+
+class OutOfStock(DomainError, status=409):
+    """There are not enough units left."""
+    sku: str
+    available: int = Field(ge=0)
 
 
 @service(name='inventory', version='v1')
@@ -24,8 +30,9 @@ class Inventory:
 
         # Not idempotent: repeating a reservation reserves twice. The caller
         # passes `idempotency_key=` and the server answers the repeat without
-        # reserving again.
-        @action()
+        # reserving again. A caller catches `OutOfStock` as this same class, with
+        # `error.available`, over HTTP and over gRPC.
+        @action(errors=[OutOfStock])
         def reserve(self, quantity: Annotated[int, Field(ge=1)]) -> 'Stock': ...
 
         @action()

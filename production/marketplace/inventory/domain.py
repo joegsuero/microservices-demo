@@ -10,6 +10,7 @@ from remote_framework.sqlalchemy_store import table_for
 
 from marketplace.common import db
 from marketplace.contracts import Inventory
+from marketplace.contracts.inventory import OutOfStock
 
 metadata = sa.MetaData()
 # Declared from the contract. What the database also guarantees, even when
@@ -31,7 +32,8 @@ def _now():
 def reserve(record, quantity, order):
     free = record['quantity'] - record['reserved']
     if quantity > free:
-        raise InvalidInput({'quantity': [f'only {free} of {record["sku"]} left']})
+        raise OutOfStock(f'only {free} of {record["sku"]} left',
+                         sku=record['sku'], available=free)
     return {'reserved': record['reserved'] + quantity, 'updated': _now()}
 
 

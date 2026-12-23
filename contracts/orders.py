@@ -11,6 +11,8 @@ from typing import Literal
 
 from remote_framework import Field, Message, Resource, action, service
 
+from .inventory import OutOfStock
+
 
 class Line(Message):
     product: int = Field(ref='catalog.Product')
@@ -28,12 +30,15 @@ class LineItem(Message):
 @service(name='orders', version='v1')
 class Orders:
 
-    class Order(Resource, operations=['list', 'get', 'create']):
+    # The create hook reserves in the inventory. Listing the inventory's own error
+    # is all it takes for it to reach whoever is buying.
+    class Order(Resource, operations=['list', 'get', 'create'],
+                errors={'create': [OutOfStock]}):
         id: int = Field(pk=True)
         customer: str = Field(max_length=80, filterable=True)
         # A message is not filtered by its contents: "orders with product 7"
         # is no longer a contract filter.
-        lines: list[Line]
+        lines: list[Line] = Field(min_items=1)
         items: list[LineItem] = Field(read_only=True)
         total: Decimal = Field(read_only=True, orderable=True)
         status: Literal['confirmed', 'cancelled'] = Field(read_only=True, initial='confirmed',

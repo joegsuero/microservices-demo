@@ -18,7 +18,8 @@ What is no longer here, because the framework does it:
 from datetime import datetime, timezone
 
 import sqlalchemy as sa
-from remote_framework.handler import InvalidInput
+
+from contracts.inventory import OutOfStock
 
 metadata = sa.MetaData()
 stock = sa.Table(
@@ -38,8 +39,8 @@ def _now():
 def reserve(record, quantity):
     available = record['quantity'] - record['reserved']
     if quantity > available:
-        raise InvalidInput({'quantity': [f'only {available} available of '
-                                         f'{record["sku"]}']})
+        raise OutOfStock(f'only {available} available of {record["sku"]}',
+                         sku=record['sku'], available=available)
     return {'reserved': record['reserved'] + quantity, 'updated': _now()}
 
 

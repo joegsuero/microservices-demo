@@ -9,11 +9,12 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 import sqlalchemy as sa
-from remote_framework.handler import DependencyFailed, InvalidInput
+from remote_framework.handler import DependencyFailed
 from remote_framework.sqlalchemy_store import table_for
 
 from marketplace.common import chaos
 from marketplace.contracts import Payments
+from marketplace.contracts.payments import CardDeclined
 
 logger = logging.getLogger('payments')
 
@@ -30,7 +31,8 @@ def _provider_authorize(amount: Decimal) -> str:
     """The call to the real payment provider (Stripe, Azul, CardNet...), simulated."""
     chaos.maybe_fail('payments', ProviderDown)
     if amount > Decimal(os.environ.get('PAYMENTS_LIMIT', '50000')):
-        raise InvalidInput({'amount': ['the card issuer declined the charge (limit exceeded)']})
+        raise CardDeclined('the card issuer declined the charge (limit exceeded)',
+                           reason='limit_exceeded')
     return f'AUTH-{uuid.uuid4().hex[:12].upper()}'
 
 

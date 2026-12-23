@@ -23,6 +23,7 @@
     },
     "ChargePage": {
       "count": 1,
+      "next_cursor": 3,
       "results": 2
     },
     "CreateChargeRequest": {
@@ -34,6 +35,7 @@
       "pk": 1
     },
     "ListChargeRequest": {
+      "cursor": 16,
       "customer": 5,
       "customer__in": 6,
       "exclude__customer": 7,
