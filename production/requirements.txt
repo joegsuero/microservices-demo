@@ -1,6 +1,6 @@
 # What the Marketplace image installs. The framework is pinned to a commit on master,
 # as a source archive so the image needs no git.
-remote-framework[django,server,fastapi,sqlalchemy,grpc,flask,redis,otel] @ https://github.com/joegsuero/remote-framework/archive/5d8608fc1ce98e7062ea56d2907f3454106cb633.tar.gz
+remote-framework[django,server,fastapi,sqlalchemy,grpc,flask,redis,otel] @ https://github.com/joegsuero/remote-framework/archive/2435932fceb53da8348a17c43fa79748f7fafb22.tar.gz
 djangorestframework>=3.15
 psycopg[binary]>=3.2
 gunicorn>=25.1

@@ -9,7 +9,7 @@ description = "A four-microservice shop (Django, FastAPI, Flask) whose services 
 requires-python = ">=3.10"
 dependencies = [
     # The framework, pinned to a commit of its master branch until 0.5.0 is on PyPI.
-    "remote-framework[django,server,fastapi,sqlalchemy,grpc] @ git+https://github.com/joegsuero/remote-framework@5d8608fc1ce98e7062ea56d2907f3454106cb633",
+    "remote-framework[django,server,fastapi,sqlalchemy,grpc] @ git+https://github.com/joegsuero/remote-framework@2435932fceb53da8348a17c43fa79748f7fafb22",
     "flask>=3.0",
     "uvicorn>=0.30",
     "requests>=2.31",
