@@ -33,6 +33,10 @@ def _direct(contract, transport, config=None):
         os.environ.pop('SHOP_TRANSPORT', None)
 
 
+def _sku(shop, product):
+    return shop.get(f'/products/{product}').json()['sku']
+
+
 def _available(shop, product):
     return shop.get(f'/products/{product}').json()['available']
 
@@ -86,23 +90,26 @@ def test_if_one_line_cannot_be_reserved_the_others_are_given_back(mesh, shop):
     before = _available(shop, 2)
     response = shop.post('/buy', {'customer': 'carol', 'lines': [
         {'product': 2, 'quantity': 1}, {'product': 5, 'quantity': 1000}]})
-    assert response.status_code == 400
-    assert 'only' in ' '.join(response.json()['detail']['quantity'])
+    # What the inventory refused with, as its contract declares it, through orders.
+    assert response.status_code == 409
+    assert response.json() == {
+        'detail': f'only {_available(shop, 5)} available of {_sku(shop, 5)}',
+        'code': 'out_of_stock',
+        'data': {'sku': _sku(shop, 5), 'available': _available(shop, 5)}}
     assert _available(shop, 2) == before
 
 
 @pytest.mark.parametrize('lines, field, text', [
     ([{'product': 999}], 'lines', 'line 1: product 999 does not exist'),
     ([{'product': 1}, {'product': 7}], 'lines', 'line 2: '),
-    ([{'product': 5, 'quantity': 1000}], 'quantity', 'only'),
     ([{'product': 5}, {'product': 5}], 'lines', 'product 5 is in more than one line'),
-    ([], 'lines', 'at least one line'),
     # The contract rules it out, in the shop's client: it never leaves, and
     # it says which line (H-08, H-05).
     ([{'product': 1}, {'product': 5, 'quantity': 0}], 'lines',
      'element 1: quantity: less than its minimum of 1'),
+    ([], 'lines', 'fewer than'),
 ])
-def test_business_errors_arrive_field_by_field_from_the_service_that_detects_them(
+def test_what_is_wrong_in_a_purchase_arrives_field_by_field_from_the_service_that_detects_them(
         mesh, shop, lines, field, text):
     response = shop.post('/buy', {'customer': 'bob', 'lines': lines})
     assert response.status_code == 400, response.text
@@ -117,9 +124,9 @@ def test_simultaneous_purchases_do_not_sell_more_than_there_is(mesh, shop):
             'customer': f'crowd-{i}', 'lines': [{'product': product}]}).status_code,
             range(25)))
     confirmed = statuses.count(201)
-    # 400: sold out. 409: lost the race more times than the inventory retries;
-    # the order was not created and can be repeated.
-    assert set(statuses) <= {201, 400, 409}
+    # 409: sold out, or lost the race more times than the inventory retries. Either
+    # way the order was not created.
+    assert set(statuses) <= {201, 409}
     assert 1 <= confirmed <= before
     assert _available(shop, product) == before - confirmed
 

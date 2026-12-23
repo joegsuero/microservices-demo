@@ -28,6 +28,7 @@
       "unit_price": 4
     },
     "ListOrderRequest": {
+      "cursor": 16,
       "customer": 1,
       "customer__in": 2,
       "exclude__customer": 3,
@@ -57,6 +58,7 @@
     },
     "OrderPage": {
       "count": 1,
+      "next_cursor": 3,
       "results": 2
     }
   },

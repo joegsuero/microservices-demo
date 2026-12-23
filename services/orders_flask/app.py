@@ -82,13 +82,12 @@ def on_create(values):
     What used to be a `SQLAlchemyStore` with `create` overridden (H-06), a
     retry loop on the inventory's 409 (H-09) and a hand-written translation
     of every remote error (H-18). The contract has already rejected a line
-    whose quantity is not positive, naming which one (H-08, H-05); catalog or
-    inventory errors not caught here are answered on their own: their 400
-    field by field, 503 if the service doesn't answer.
+    whose quantity is not positive, naming which one (H-08, H-05), and an
+    order with no lines; catalog or inventory errors not caught here are
+    answered on their own: the inventory's `OutOfStock` as it is, since the
+    contract lists it, a 400 field by field, 503 if the service doesn't answer.
     """
     lines = values['lines']
-    if not lines:
-        raise InvalidInput({'lines': ['an order needs at least one line']})
     ids = [line['product'] for line in lines]
     repeated = sorted({i for i in ids if ids.count(i) > 1})
     if repeated:

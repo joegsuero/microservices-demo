@@ -1,5 +1,6 @@
 {
   "format": 1,
+  "idempotent": [],
   "messages": {
     "Category": {
       "id": 1,
@@ -11,6 +12,7 @@
     },
     "CategoryPage": {
       "count": 1,
+      "next_cursor": 3,
       "results": 2
     },
     "CreateCategoryRequest": {
@@ -29,6 +31,7 @@
       "pk": 1
     },
     "ListCategoryRequest": {
+      "cursor": 8,
       "exclude__name": 3,
       "exclude__name__in": 4,
       "limit": 5,
@@ -42,6 +45,7 @@
       "active__in": 20,
       "category": 15,
       "category__in": 16,
+      "cursor": 29,
       "exclude__active": 21,
       "exclude__active__in": 22,
       "exclude__category": 17,
@@ -87,6 +91,7 @@
     },
     "ProductPage": {
       "count": 1,
+      "next_cursor": 3,
       "results": 2
     },
     "UpdateProductRequest": {

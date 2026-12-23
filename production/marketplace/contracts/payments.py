@@ -9,13 +9,19 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from remote_framework import Field, Resource, action, service
+from remote_framework import DomainError, Field, Resource, action, service
+
+
+class CardDeclined(DomainError, status=402):
+    """The card issuer declined the charge."""
+    reason: Literal['limit_exceeded']
 
 
 @service(name='payments', version='v1')
 class Payments:
 
-    class Charge(Resource, operations=['list', 'get', 'create'], callers=['orders']):
+    class Charge(Resource, operations=['list', 'get', 'create'], callers=['orders'],
+                 errors={'create': [CardDeclined]}):
         id: int = Field(pk=True)
         order: str = Field(max_length=64, filterable=True)
         customer: int = Field(ref='accounts.Customer', filterable=True)

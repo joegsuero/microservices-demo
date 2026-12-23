@@ -139,7 +139,7 @@ def active_products(catalog, name_contains=None, max_price=None):
 def stock(inventory, skus):
     if not skus:
         return []
-    # A comma in a SKU would break this; the framework doesn't solve it either (H-17).
+    # A comma in a SKU would break this. The framework sends such a member apart (H-17).
     listing = inventory.list_all('/v1/stocks/', {'sku__in': ','.join(skus)})
     for s in listing:
         s['updated'] = _date(s['updated'])

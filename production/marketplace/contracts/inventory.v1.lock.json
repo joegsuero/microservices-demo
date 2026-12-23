@@ -1,5 +1,6 @@
 {
   "format": 1,
+  "idempotent": [],
   "messages": {
     "ConfirmStockRequest": {
       "order": 3,
@@ -15,6 +16,7 @@
       "pk": 1
     },
     "ListStockRequest": {
+      "cursor": 12,
       "exclude__quantity__lt": 7,
       "exclude__quantity__lte": 8,
       "exclude__sku": 3,
@@ -49,6 +51,7 @@
     },
     "StockPage": {
       "count": 1,
+      "next_cursor": 3,
       "results": 2
     },
     "UpdateStockRequest": {

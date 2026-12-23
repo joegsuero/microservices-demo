@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from remote_framework.asgi import RemoteDeadlineMiddleware
 from remote_framework.exceptions import ObjectDoesNotExist
@@ -21,6 +22,9 @@ from remote_framework.fastapi import close_clients, install_error_handlers, remo
 
 from marketplace.common.config import configure_service
 from marketplace.contracts import Accounts, Catalog, Inventory, Orders
+from marketplace.contracts.inventory import OutOfStock
+from marketplace.contracts.orders import OrderClosed
+from marketplace.contracts.payments import CardDeclined
 
 from . import security
 
@@ -44,6 +48,19 @@ install_error_handlers(app)
 # The last one added is the outermost: the deadline wraps the context.
 app.add_middleware(security.UserContext)
 app.add_middleware(RemoteDeadlineMiddleware)
+
+
+@app.exception_handler(OutOfStock)
+@app.exception_handler(CardDeclined)
+@app.exception_handler(OrderClosed)
+async def refused(request, error):
+    """What a customer can act on, with its code, whichever service refused it.
+
+    Chosen one by one: without this, `install_error_handlers` answers the status
+    alone, so an internal code never becomes part of the public API by accident.
+    """
+    return JSONResponse({'detail': error.message, 'code': error.code, 'data': error.as_dict()},
+                        error.status_code)
 
 
 # --- accounts ----------------------------------------------------------------------

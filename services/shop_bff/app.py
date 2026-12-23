@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from decimal import Decimal
 
 from fastapi import FastAPI, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from remote_framework import configure
 from remote_framework.client import client
@@ -21,6 +22,7 @@ from remote_framework.fastapi import install_error_handlers
 
 from common import topology
 from contracts import Catalog, Inventory, Orders
+from contracts.inventory import OutOfStock
 from contracts.orders import Line
 
 configure(REMOTE_MODEL_SECURITY_PROFILE=topology.profile(),
@@ -44,6 +46,17 @@ async def lifespan(app):
 
 
 app = install_error_handlers(FastAPI(title='shop', lifespan=lifespan))
+
+
+@app.exception_handler(OutOfStock)
+async def out_of_stock(request, error):
+    """The one refusal a buyer can do something about, so the shop makes it its own.
+
+    Any other service's business error is a plain 409 here: what a service
+    answers inside is not a promise to the public until somebody decides so.
+    """
+    return JSONResponse({'detail': error.message, 'code': error.code, 'data': error.as_dict()},
+                        error.status_code)
 
 
 # --- reads ----------------------------------------------------------------------------

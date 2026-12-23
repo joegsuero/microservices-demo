@@ -17,6 +17,7 @@ from remote_framework.handler import InvalidInput
 from remote_framework.sqlalchemy_store import SQLAlchemyStore, table_for
 
 from marketplace.contracts import Accounts, Catalog, Inventory, Orders, Payments
+from marketplace.contracts.orders import OrderClosed
 
 logger = logging.getLogger('orders')
 
@@ -121,8 +122,6 @@ def on_create(values):
     """
     ref = values['reference']
     lines = values['lines']
-    if not lines:
-        raise InvalidInput({'lines': ['an order has at least one line']})
     ids = [line['product'] for line in lines]
     if len(set(ids)) != len(ids):
         raise InvalidInput({'lines': ['a product appears in more than one line']})
@@ -238,7 +237,8 @@ def cancel(record, reason=''):
     if record['status'] == 'cancelled':
         return None
     if record['status'] != 'confirmed':
-        raise InvalidInput({'status': [f'an order that is {record["status"]} cannot be cancelled']})
+        raise OrderClosed(f'an order that is {record["status"]} cannot be cancelled',
+                          state=record['status'])
     ref = record['reference']
     # It may run more than once (if the record changed between reading and
     # writing, the framework repeats it): that's why each step carries its key.
@@ -254,7 +254,8 @@ def ship(record):
     if record['status'] == 'shipped':
         return None
     if record['status'] != 'confirmed':
-        raise InvalidInput({'status': [f'an order that is {record["status"]} cannot be shipped']})
+        raise OrderClosed(f'an order that is {record["status"]} cannot be shipped',
+                          state=record['status'])
     ref = record['reference']
     for i in record['items']:
         inventory().Stock.confirm(i['sku'], quantity=i['quantity'], order=ref,

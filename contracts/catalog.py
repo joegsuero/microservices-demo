@@ -8,7 +8,7 @@ from remote_framework import Field, Resource, service
 @service(name='catalog', version='v1')
 class Catalog:
 
-    class Category(Resource, operations=['list', 'get', 'create']):
+    class Category(Resource, operations=['list', 'get', 'create'], path='categories'):
         id: int = Field(pk=True)
         name: str = Field(max_length=60, filterable=True, orderable=True)
 

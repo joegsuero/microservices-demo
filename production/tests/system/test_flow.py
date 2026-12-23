@@ -79,6 +79,14 @@ def test_full_order_with_charge_email_and_cancellation(api: Api):
     wait_for(lambda: f'Order {order["id"]} cancelled' in _emails_to(email))
 
 
+def test_an_order_already_shipped_is_not_cancelled(api: Api):
+    oid = api.order([(product('BULB-008'), 1)]).json()['id']
+    sql('orders', f"update orders set status = 'shipped' where id = {oid}")
+    r = api('POST', f'/v1/orders/{oid}/cancel', json={'reason': 'too late'})
+    assert r.status_code == 409, r.text
+    assert (r.json()['code'], r.json()['data']) == ('order_closed', {'state': 'shipped'})
+
+
 def test_ship_is_not_for_the_gateway(api: Api):
     """`ship` belongs to orders, for the warehouse; the gateway neither exposes nor may call it."""
     r = api.order([(product('BULB-008'), 1)])
