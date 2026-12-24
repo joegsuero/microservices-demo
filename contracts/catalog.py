@@ -8,7 +8,10 @@ from remote_framework import Field, Resource, service
 @service(name='catalog', version='v1')
 class Catalog:
 
-    class Category(Resource, operations=['list', 'get', 'create'], path='categories'):
+    class Category(Resource, operations=['list', 'get', 'create'], path='categories',
+                   # Every page asks for them and they hardly change: whoever reads them
+                   # keeps the answer for a minute.
+                   cache=60):
         id: int = Field(pk=True)
         name: str = Field(max_length=60, filterable=True, orderable=True)
 

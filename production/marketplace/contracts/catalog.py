@@ -14,6 +14,9 @@ class Catalog:
 
     class Product(Resource, operations=['list', 'get', 'create', 'update'],
                   page_size=24, max_page_size=200,
+                  # What a page shows may be 30 s old. What is charged may not: orders
+                  # asks with `fresh()`.
+                  cache=30,
                   callers={'list': ['gateway', 'orders'], 'get': ['gateway', 'orders'],
                            'create': ['gateway'], 'update': ['gateway']}):
         id: int = Field(pk=True, filterable=['in'])

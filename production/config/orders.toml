@@ -6,6 +6,7 @@ REMOTE_MODEL_SECURITY_PROFILE = "internal"
 REMOTE_MODEL_REDIS_URL = { file = "/run/secrets/redis-url" }
 REMOTE_MODEL_SIGNATURE_NONCE_STORE = "remote_framework.redis.RedisNonceStore"
 REMOTE_MODEL_IDEMPOTENCY_STORE = "remote_framework.redis.RedisIdempotencyStore"
+REMOTE_MODEL_RATE_LIMIT_STORE = "remote_framework.redis.RedisRateLimitStore"
 # What a create has to undo waits here until it is written (`undo_later`).
 REMOTE_MODEL_UNDO_JOURNAL = "remote_framework.redis.RedisUndoJournal"
 # Seconds each undo gets inside the request, while the caller still waits. One
@@ -14,6 +15,12 @@ REMOTE_MODEL_COMPENSATION_GRACE = 1
 REMOTE_MODEL_INSTRUMENTATION = "remote_framework.otel.OpenTelemetryInstrumentation"
 REMOTE_MODEL_DEADLINE = 8
 REMOTE_MODEL_SIGNATURE_MAX_AGE = 60
+
+# How much each caller may ask of this service, all its workers together: one in a
+# loop is answered 429 and the others go on.
+[REMOTE_MODEL_RATE_LIMITS]
+"*" = "200/s"
+notifications = "20/s"          # a worker: with a long queue, it waits its turn
 
 # Who may call: key id -> secret. One key per pair (caller -> this service).
 [REMOTE_MODEL_SIGNING_KEYS]

@@ -130,7 +130,8 @@ def on_create(values):
         raise InvalidInput({'customer': [f'customer {values["customer"]} does not exist']}
                            ) from None
 
-    products = {p.id: p for p in catalog().Product.objects.filter(id__in=ids)}
+    # `fresh()`: the contract lets a page show a price 30 s old, and this one is charged.
+    products = {p.id: p for p in catalog().Product.objects.fresh().filter(id__in=ids)}
     problems = [f'line {n}: product {i} does not exist' if i not in products else
                 f'line {n}: {products[i].name} is not for sale'
                 for n, i in enumerate(ids, 1)
