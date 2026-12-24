@@ -8,8 +8,10 @@ in the same trace and with the same correlation id as the order creation.
 
 At-least-once delivery: the event moves to an "in progress" list with
 `BLMOVE` and is removed when done; one that fails goes back to the queue up
-to three times and then to `marketplace:events:dead`. The event id keeps the
-same email from being sent twice (key `marketplace:notified:<id>`).
+to three times and then to `marketplace:events:dead`. When a service answers that
+this worker asks too much (429), it waits and tries again, and that does not
+count. The event id keeps the same email from being sent twice (key
+`marketplace:notified:<id>`).
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ from email.message import EmailMessage
 
 import redis
 from remote_framework.concurrency import restore
-from remote_framework.exceptions import RemoteModelException
+from remote_framework.exceptions import RemoteModelException, RemoteRateLimited
 
 from marketplace.common.config import configure_service
 
@@ -101,6 +103,11 @@ def main() -> None:
             if not r.exists(done):
                 handle(event)
                 r.set(done, 1, ex=7 * 24 * 3600)
+        except RemoteRateLimited as error:
+            # Not a failure of the event: it is this worker going too fast. The event
+            # goes back uncounted, and the worker waits what the service asked for.
+            r.rpush(QUEUE, raw)
+            stop.wait(min(error.retry_after or 1.0, 5.0))
         except (RemoteModelException, OSError) as error:
             event['attempts'] = event.get('attempts', 0) + 1
             target = DEAD if event['attempts'] >= ATTEMPTS else QUEUE

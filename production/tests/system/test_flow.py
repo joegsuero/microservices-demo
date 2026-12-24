@@ -4,17 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-import requests
-from conftest import Api, product, set_stock, sql, stock, wait_for
-
-MAILPIT = 'http://127.0.0.1:8025/api/v1'
-
-
-def _emails_to(email: str) -> list[str]:
-    s = requests.Session()
-    s.trust_env = False
-    data = s.get(f'{MAILPIT}/search', params={'query': f'to:{email}'}, timeout=5).json()
-    return [m['Subject'] for m in data['messages']]
+from conftest import Api, emails_to, product, set_stock, sql, stock, wait_for
 
 
 def test_signup_session_and_profile():
@@ -77,7 +67,7 @@ def test_full_order_with_charge_email_and_cancellation(api: Api):
                ) == [['authorized']]
 
     email = api('GET', '/v1/me').json()['email']
-    wait_for(lambda: f'Order {order["id"]} confirmed' in _emails_to(email))
+    wait_for(lambda: f'Order {order["id"]} confirmed' in emails_to(email))
 
     r = api('POST', f'/v1/orders/{order["id"]}/cancel', json={'reason': 'changed my mind'})
     assert r.status_code == 200, r.text
@@ -85,7 +75,7 @@ def test_full_order_with_charge_email_and_cancellation(api: Api):
     assert stock('HOSE-004') == (12, 0)
     assert sql('payments', f"select status from charges where \"order\" = '{ref}'"
                ) == [['refunded']]
-    wait_for(lambda: f'Order {order["id"]} cancelled' in _emails_to(email))
+    wait_for(lambda: f'Order {order["id"]} cancelled' in emails_to(email))
 
 
 def test_an_order_already_shipped_is_not_cancelled(api: Api):

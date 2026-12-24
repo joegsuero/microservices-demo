@@ -23,6 +23,7 @@ import requests
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASE = os.environ.get('MARKETPLACE_GATEWAY', 'http://127.0.0.1:8080')
+MAILPIT = 'http://127.0.0.1:8025/api/v1'
 
 
 def compose(*args: str, check: bool = True, timeout: float = 120) -> str:
@@ -66,6 +67,13 @@ def wait_for(condition, seconds: float = 30, every: float = 0.5):
 def healthy(service: str) -> bool:
     output = compose('ps', '--format', '{{.Health}}', service, check=False).strip()
     return output == 'healthy'
+
+
+def emails_to(email: str) -> list[str]:
+    s = requests.Session()
+    s.trust_env = False
+    data = s.get(f'{MAILPIT}/search', params={'query': f'to:{email}'}, timeout=5).json()
+    return [m['Subject'] for m in data['messages']]
 
 
 class Api:
