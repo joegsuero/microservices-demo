@@ -2,6 +2,18 @@
   "format": 1,
   "idempotent": [],
   "messages": {
+    "BatchReleaseStockRequest": {
+      "records": 1
+    },
+    "BatchReleaseStockResponse": {
+      "records": 1
+    },
+    "BatchReserveStockRequest": {
+      "records": 1
+    },
+    "BatchReserveStockResponse": {
+      "records": 1
+    },
     "CreateStockRequest": {
       "fields": 2,
       "values": 1

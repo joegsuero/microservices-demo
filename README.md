@@ -10,7 +10,7 @@ ways in, depending on what you want to see:
 | What it is | 4 services in Django, Flask and FastAPI | 7 services set up as for production |
 | What it shows | one contract shared by three frameworks, HTTP or gRPC per target | Postgres, Redis, signed calls per pair of services, deadlines, circuit breakers, an outbox, traces, JSON logs, secrets in files |
 | How it runs | `python shop.py`, no Docker | `docker compose up` |
-| Tests | 72, about 10 seconds | 31 system tests against the running stack, in CI on every push |
+| Tests | 76, about 10 seconds | 33 system tests against the running stack, in CI on every push |
 
 Both also serve as the framework's test bench: what they found while
 putting remote-framework to the test is kept as [the story at the end](#how-the-framework-was-tested).
@@ -21,9 +21,9 @@ putting remote-framework to the test is kept as [the story at the end](#how-the-
 
 Buying works like this: the shop asks **orders** to create an order with one or
 more lines; orders reads the prices from the **catalog** in a single query,
-reserves each line in the **inventory** (an action of the contract) and saves
-the order with what was charged. If a line can't be reserved, the lines
-already reserved are released. Cancelling releases every line.
+reserves every line in the **inventory** in one request (an action of the
+contract, with `batch=`) and saves the order with what was charged. If a line
+can't be reserved, none is. Cancelling releases them all, in one request too.
 
 ### How it's built
 
@@ -40,11 +40,11 @@ already reserved are released. Cancelling releases every line.
   key for each pair of services; the `url` of each target (`http://` or
   `grpc://`) picks the transport. Creating an order is a hook with
   compensation, and the reservation carries an idempotency key. If a line
-  doesn't fit, the inventory's `OutOfStock`, an error the contract declares
-  with its code and its values, reaches the buyer through orders. In Django,
-  the inventory's stock is a `RemoteModel` declared from the contract
-  (`class Stock(RemoteModel, contract=Inventory.Stock)`), which goes through
-  the same transport as the generated client.
+  doesn't fit, nothing is reserved and the inventory's `OutOfStock`, an error
+  the contract declares with its code and its values, reaches the buyer
+  through orders. In Django, the inventory's stock is a `RemoteModel` declared
+  from the contract (`class Stock(RemoteModel, contract=Inventory.Stock)`),
+  which goes through the same transport as the generated client.
 - **`common/`**: who is who (ports, keys, transport) and the seed data.
 - **`manual/`** and **`bench/`**: the same calls written by hand, and what the
   framework saves in lines and costs in latency (`bench/RESULTS.md`).
@@ -82,14 +82,15 @@ by private IP (`SHOP_HOST_<SERVICE>`).
 ### Tests
 
 ```bash
-pytest -q          # 72 tests, about 10 seconds
+pytest -q          # 76 tests, about 10 seconds
 ```
 
 | File | What it checks |
 |:--|:--|
-| `tests/test_shop_e2e.py` | The whole mesh started **twice**: services calling each other over HTTP and over gRPC. Buying several lines, cancelling, compensation when a line can't be reserved, business errors with their code, validation errors per field and per line, the Django report with the contract's `RemoteModel`, concurrent purchases without overselling, mandatory signatures, the inventory going down and coming back, and that HTTP and gRPC return the same records |
+| `tests/test_shop_e2e.py` | The whole mesh started **twice**: services calling each other over HTTP and over gRPC. Buying several lines, cancelling, nothing reserved when a line can't be, business errors with their code, validation errors per field and per line, the Django report with the contract's `RemoteModel`, concurrent purchases without overselling, mandatory signatures, the inventory going down and coming back, and that HTTP and gRPC return the same records |
 | `tests/test_grpc_conformance.py` | The framework's gRPC door answers the same as its HTTP fake in 13 queries, creates, PATCHes and errors; what the contract drops comes out of neither; and it applies the security profile |
 | `tests/test_race.py` | 30 reservations at once against 10 units: exactly 10 confirmed with the framework's store as is (H-09); a store that can't write conditionally doesn't start |
+| `tests/test_marketplace_order.py` | On fakes, an order of the marketplace: its lines reserved, released and confirmed in one request each, and nothing left behind when a line or the charge is refused |
 | `tests/test_manual.py` | The hand-written version and the framework version give the same result |
 | `tests/test_fixed_findings.py` | Pins the fix of every finding that can be checked |
 

@@ -6,12 +6,12 @@ Creating an order is a create hook (`on_create`):
 
 1. ask the catalog for the products of every line, in one query
    (price, SKU, whether it is active);
-2. reserve each line in the inventory (`reserve` action, with one
-   idempotency key per line); if one fails, release the ones already reserved;
+2. reserve every line in the inventory in one request (`bulk_reserve`, with an
+   idempotency key): all of them, or none if one can't be;
 3. save the order with its charged items; if that fails, release them all
    (compensation, after the hook's `yield`).
 
-Cancelling (`cancel` action, idempotent) releases each line.
+Cancelling (`cancel` action, idempotent) releases every line, in one request too.
 
 The `Orders` contract is served with the framework's WSGI door under `/api`,
 next to Flask's own routes; and over gRPC with the framework's `grpc_server`.
@@ -35,6 +35,7 @@ from werkzeug.middleware.dispatcher import DispatcherMiddleware
 
 from common import topology
 from contracts import Catalog, Inventory, Orders
+from contracts.inventory import OutOfStock
 
 logger = logging.getLogger('orders')
 
@@ -101,43 +102,44 @@ def on_create(values):
     if problems:
         raise InvalidInput({'lines': problems})
 
-    # One key per create and line: if the answer to a reservation is lost,
-    # the client retries it and the inventory answers the same reservation
-    # without repeating it (H-11).
+    # One key per create: if the answer to the reservation is lost, the client
+    # retries it and the inventory answers the same reservation without
+    # repeating it (H-11).
     key = f'order-{uuid.uuid4().hex}'
     items = [{'product': line['product'], 'sku': products[line['product']].sku,
               'quantity': line['quantity'],
               'unit_price': products[line['product']].price,
               'subtotal': products[line['product']].price * line['quantity']}
              for line in lines]
-    reserved = []
     try:
-        for item in items:
-            remote(Inventory).Stock.reserve(
-                item['sku'], quantity=item['quantity'],
-                idempotency_key=f'{key}-{item["sku"]}')
-            reserved.append(item)
+        remote(Inventory).Stock.bulk_reserve(_units(items), idempotency_key=key)
+    except OutOfStock as refused:
+        # Nothing was reserved, so there is nothing to give back. The batch says
+        # which of its records refused ("record 1: ..."); whoever buys knows the
+        # product and not that number.
+        raise OutOfStock(f'only {refused.available} available of {refused.sku}',
+                         sku=refused.sku, available=refused.available) from None
+    try:
         yield dict(values, items=items, total=sum(i['subtotal'] for i in items),
                    created=datetime.now(timezone.utc))
     except Exception:
-        # Without an order, no reservation stays: the ones made are given
-        # back (compensation), and the error goes on its way to the buyer.
-        logger.info('Order not created; releasing %d reserved line(s)', len(reserved))
-        _release(reserved, f'{key}-release')
+        # Without an order, no reservation stays: it is given back
+        # (compensation), and the error goes on its way to the buyer.
+        logger.info('Order not created; releasing its %d line(s)', len(items))
+        remote(Inventory).Stock.bulk_release(_units(items), idempotency_key=f'{key}-release')
         raise
 
 
-def _release(items, key):
-    for item in items:
-        remote(Inventory).Stock.release(item['sku'], quantity=item['quantity'],
-                                        idempotency_key=f'{key}-{item["sku"]}')
+def _units(items):
+    return [{'sku': item['sku'], 'quantity': item['quantity']} for item in items]
 
 
 def cancel(record, reason=''):
     if record['status'] == 'cancelled':
         return None         # idempotent: cancelling twice doesn't release twice
-    # One key per order and line: two cancellations at once release once.
-    _release(record['items'], f'cancel-{record["id"]}')
+    # One key per order: two cancellations at once release once.
+    remote(Inventory).Stock.bulk_release(_units(record['items']),
+                                         idempotency_key=f'cancel-{record["id"]}')
     return {'status': 'cancelled', 'cancel_reason': reason[:200]}
 
 

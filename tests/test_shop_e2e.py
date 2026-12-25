@@ -84,9 +84,8 @@ def test_buying_reserves_and_cancelling_releases_only_once(mesh, shop):
         assert (_available(shop, 2), _available(shop, 3)) == before
 
 
-def test_if_one_line_cannot_be_reserved_the_others_are_given_back(mesh, shop):
-    # The first line is reserved; the second asks for more than there is.
-    # Without an order, the first reservation cannot stay (compensation).
+def test_if_one_line_cannot_be_reserved_none_is(mesh, shop):
+    # The second line asks for more than there is, and both go in one request.
     before = _available(shop, 2)
     response = shop.post('/buy', {'customer': 'carol', 'lines': [
         {'product': 2, 'quantity': 1}, {'product': 5, 'quantity': 1000}]})

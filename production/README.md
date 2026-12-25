@@ -26,7 +26,7 @@ it found is in [`docs/findings/PRODUCTION_FINDINGS.md`](../docs/findings/PRODUCT
 | `marketplace/<service>/` | each service; `common/` holds configuration, logs, traces, database and injectable faults |
 | `config/<service>.toml` | each service's framework settings |
 | `scripts/` | `make_secrets.py` (generates and rotates secrets), `compose.py` (generates `docker-compose.yml`), `wheels.sh` (offline image) |
-| `tests/system/` | 31 tests against the running stack: flow, concurrency, resilience, security, limits and cache |
+| `tests/system/` | 33 tests against the running stack: flow, concurrency, resilience, security, limits and cache |
 
 ## What the framework provides
 
@@ -40,9 +40,11 @@ Things that used to be written by hand here and now come from
 | Ready for traffic | `/api/_ready` (inventory: `/_ready`), which checks the table and Redis; the gateway only checks its own Redis | a `select 1` per service, and the gateway asking the other four |
 | Refusals with a code | `OutOfStock`, `CardDeclined` and `OrderClosed` in the contracts, raised by the service that refuses and caught as the same class two services away; the gateway chooses which ones the public sees | a 400 whose reason was only in its text |
 | The event with the order | `with_the_write` in `orders/domain.py`: the outbox row goes in the order's own transaction | a copy of the store's `create` and `update` |
+| All the lines or none | `batch=50` in the actions of the `Stock` contract, and `bulk_reserve`, `bulk_release` and `bulk_confirm` in `orders/domain.py`: one request per order, in one transaction | a request per line, and a line refused halfway left the ones before it to undo |
 | Undoing a create | `undo_later` and `@undo_step`: each step's undo is recorded in Redis before the step, and the relay runs what a dead process left | a `try`/`except` in memory; a crash halfway left stock reserved for good |
 | The password | `Field(write_only=True)`: it goes in the create, and never in an answer | a second call, which could fail and leave an account without a password |
 | A share for each caller | `REMOTE_MODEL_RATE_LIMITS` in each `config/<service>.toml`, counted in Redis by all the workers together; the notifications worker waits when it is told to | nothing: one caller in a loop took a service from the others |
+| A service that is too busy | `install_error_handlers`: a 503 that says when to come back | a handler of our own in the gateway |
 | A catalog that is not asked twice | `cache=30` in the `Product` contract; orders asks with `fresh()`, because what it reads is what it charges | one request per page and user, always |
 | JSON logs | `common/logs.py`: `ContextFilter` and `JsonFormatter`, with `extra={'data': ...}` | our own formatter |
 

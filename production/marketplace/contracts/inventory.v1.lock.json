@@ -2,6 +2,24 @@
   "format": 1,
   "idempotent": [],
   "messages": {
+    "BatchConfirmStockRequest": {
+      "records": 1
+    },
+    "BatchConfirmStockResponse": {
+      "records": 1
+    },
+    "BatchReleaseStockRequest": {
+      "records": 1
+    },
+    "BatchReleaseStockResponse": {
+      "records": 1
+    },
+    "BatchReserveStockRequest": {
+      "records": 1
+    },
+    "BatchReserveStockResponse": {
+      "records": 1
+    },
     "ConfirmStockRequest": {
       "order": 3,
       "pk": 1

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import functools
 import logging
-import math
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -18,7 +17,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from remote_framework.asgi import RemoteDeadlineMiddleware
-from remote_framework.exceptions import ObjectDoesNotExist, RemoteRateLimited
+from remote_framework.exceptions import ObjectDoesNotExist
 from remote_framework.fastapi import close_clients, install_error_handlers, remote_client
 
 from marketplace.common.config import configure_service
@@ -62,14 +61,6 @@ async def refused(request, error):
     """
     return JSONResponse({'detail': error.message, 'code': error.code, 'data': error.as_dict()},
                         error.status_code)
-
-
-@app.exception_handler(RemoteRateLimited)
-async def busy(request, error):
-    """A service takes no more from the gateway for now. The customer did nothing wrong,
-    so it is a 503 that says when to come back, and not their 429."""
-    return JSONResponse({'detail': 'Too busy right now. Try again.'}, 503,
-                        {'Retry-After': str(max(1, math.ceil(error.retry_after or 1)))})
 
 
 # --- accounts ----------------------------------------------------------------------
