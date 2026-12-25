@@ -39,6 +39,10 @@ costs money or data today.
 > retries spent the request's deadline, and the release that undoes the
 > reservation was refused before it was sent: one unit stayed reserved.
 
+> **Status (2026-12-25).** `relay.py`, named below, is gone. The framework's
+> `remote relay` publishes the outbox, and `orders/reconcile.py`, a process of its
+> own, reconciles the orphan charges.
+
 ---
 
 ## 1. What was built

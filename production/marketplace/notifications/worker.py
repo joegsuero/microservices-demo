@@ -2,8 +2,8 @@
 
     python -m marketplace.notifications.worker
 
-Each event carries the context of the request that created it (`capture()` in
-orders): with `restore()` the email and its calls to accounts and orders stay
+Each event carries the context of the request that created it (the framework's
+outbox, in orders): with `restore()` the email and its calls to accounts and orders stay
 in the same trace and with the same correlation id as the order creation.
 
 At-least-once delivery: the event moves to an "in progress" list with
@@ -11,7 +11,7 @@ At-least-once delivery: the event moves to an "in progress" list with
 to three times and then to `marketplace:events:dead`. When a service answers that
 this worker asks too much (429), it waits and tries again, and that does not
 count. The event id keeps the same email from being sent twice (key
-`marketplace:notified:<id>`).
+`marketplace:notified:<id>`), which is also what drops one that the relay sent twice.
 """
 
 from __future__ import annotations
@@ -56,13 +56,17 @@ def _email(to: str, subject: str, body: str) -> None:
 
 def handle(event: dict) -> None:
     data = event['data']
-    with restore(data.get('context')):
+    with restore(event.get('context')):
         order = Order.objects.get(pk=data['order'])
         customer = Customer.objects.get(pk=order.customer)
         if not customer.accepts_emails:
             logger.info('customer opted out of emails', extra={'data': {'event': event['id']}})
             return
         if event['type'] == 'order_confirmed':
+            if order.status == 'cancelled':
+                # Events may arrive late, or after the one that follows them.
+                logger.info('order already cancelled', extra={'data': {'event': event['id']}})
+                return
             subject = f'Order {order.id} confirmed'
             body = (f'Hi {customer.greeting()}, we received your order for {order.total} '
                     f'{order.currency}.\n')

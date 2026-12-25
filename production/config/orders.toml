@@ -10,7 +10,7 @@ REMOTE_MODEL_RATE_LIMIT_STORE = "remote_framework.redis.RedisRateLimitStore"
 # What a create has to undo waits here until it is written (`undo_later`).
 REMOTE_MODEL_UNDO_JOURNAL = "remote_framework.redis.RedisUndoJournal"
 # Seconds each undo gets inside the request, while the caller still waits. One
-# that doesn't fit, because the service that failed is still down, is the relay's.
+# that doesn't fit, because the service that failed is still down, is the reconciler's.
 REMOTE_MODEL_COMPENSATION_GRACE = 1
 REMOTE_MODEL_INSTRUMENTATION = "remote_framework.otel.OpenTelemetryInstrumentation"
 REMOTE_MODEL_DEADLINE = 8

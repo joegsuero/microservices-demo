@@ -187,7 +187,11 @@ def main() -> None:
                 base + migrated('orders') + healthy('accounts', 'catalog', 'inventory-grpc',
                                                     'payments'),
                 http_ok('http://127.0.0.1:8000/api/_ready')),
-        service('relay', 'orders', 'python -m marketplace.orders.relay',
+        # The framework's. It calls no service: it needs none of their keys.
+        service('relay', 'orders', 'remote relay marketplace.orders.domain:outbox '
+                '--app marketplace.orders.events:start',
+                ['db-orders', 'redis-url'], db_env('orders'), base + migrated('orders')),
+        service('reconciler', 'orders', 'python -m marketplace.orders.reconcile',
                 ['db-orders', 'redis-url'] + signing_keys('orders'),
                 db_env('orders') + '      MARKETPLACE_RECONCILE_EVERY_S: "15"\n'
                 '      MARKETPLACE_RECONCILE_AGE_S: "20"\n',

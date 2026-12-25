@@ -73,7 +73,7 @@ def test_slow_payments_runs_out_the_deadline_without_leaving_money_charged(api: 
 
 def test_an_order_whose_process_dies_halfway_gives_the_stock_back(api: Api, chaos_enabled,
                                                                    clean_stock):
-    """Killed between the reservation and the order: the relay runs the undo it left."""
+    """Killed between the reservation and the order: the reconciler runs the undo it left."""
     chaos_enabled('payments', latency_ms=4000)
     with ThreadPoolExecutor(1) as background:
         response = background.submit(api.order, [(clean_stock, 2)])
@@ -129,12 +129,11 @@ def test_relay_stopped_does_not_lose_events(api: Api):
     try:
         r = api.order([(bulb, 1)])
         assert r.status_code == 201, r.text
-        pending = sql('orders', 'select count(*) from outbox_events where published is null')
+        pending = sql('orders', 'select count(*) from outbox_events')
         assert int(pending[0][0]) >= 1
     finally:
         compose('start', 'relay')
-    wait_for(lambda: sql('orders', 'select count(*) from outbox_events '
-                                   'where published is null') == [['0']], 30)
+    wait_for(lambda: sql('orders', 'select count(*) from outbox_events') == [['0']], 30)
 
 
 def test_repeating_a_compensated_create_reserves_again(api: Api, chaos_enabled):

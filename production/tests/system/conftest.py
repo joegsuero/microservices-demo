@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import textwrap
 import time
 import uuid
 
@@ -38,6 +39,13 @@ def sql(database: str, query: str) -> list[list[str]]:
     output = compose('exec', '-T', 'postgres', 'psql', '-U', 'admin', '-d', database, '-AtF',
                      '\t', '-c', query)
     return [line.split('\t') for line in output.splitlines() if line]
+
+
+def run_in(service: str, code: str, check: bool = True) -> object:
+    """What `code` prints last, as JSON: a piece of Python in a service's container, with
+    that service's own secrets mounted."""
+    output = compose('exec', '-T', service, 'python', '-c', textwrap.dedent(code), check=check)
+    return json.loads(output.strip().splitlines()[-1])
 
 
 def redis(*args: str) -> str:

@@ -10,7 +10,7 @@ ways in, depending on what you want to see:
 | What it is | 4 services in Django, Flask and FastAPI | 7 services set up as for production |
 | What it shows | one contract shared by three frameworks, HTTP or gRPC per target | Postgres, Redis, signed calls per pair of services, deadlines, circuit breakers, an outbox, traces, JSON logs, secrets in files |
 | How it runs | `python shop.py`, no Docker | `docker compose up` |
-| Tests | 76, about 10 seconds | 33 system tests against the running stack, in CI on every push |
+| Tests | 77, about 10 seconds | 37 system tests against the running stack, in CI on every push |
 
 Both also serve as the framework's test bench: what they found while
 putting remote-framework to the test is kept as [the story at the end](#how-the-framework-was-tested).
@@ -82,7 +82,7 @@ by private IP (`SHOP_HOST_<SERVICE>`).
 ### Tests
 
 ```bash
-pytest -q          # 76 tests, about 10 seconds
+pytest -q          # 77 tests, about 10 seconds
 ```
 
 | File | What it checks |
@@ -90,7 +90,7 @@ pytest -q          # 76 tests, about 10 seconds
 | `tests/test_shop_e2e.py` | The whole mesh started **twice**: services calling each other over HTTP and over gRPC. Buying several lines, cancelling, nothing reserved when a line can't be, business errors with their code, validation errors per field and per line, the Django report with the contract's `RemoteModel`, concurrent purchases without overselling, mandatory signatures, the inventory going down and coming back, and that HTTP and gRPC return the same records |
 | `tests/test_grpc_conformance.py` | The framework's gRPC door answers the same as its HTTP fake in 13 queries, creates, PATCHes and errors; what the contract drops comes out of neither; and it applies the security profile |
 | `tests/test_race.py` | 30 reservations at once against 10 units: exactly 10 confirmed with the framework's store as is (H-09); a store that can't write conditionally doesn't start |
-| `tests/test_marketplace_order.py` | On fakes, an order of the marketplace: its lines reserved, released and confirmed in one request each, and nothing left behind when a line or the charge is refused |
+| `tests/test_marketplace_order.py` | On fakes, an order of the marketplace: its lines reserved, released and confirmed in one request each, nothing left behind when a line or the charge is refused, and an event written with each change |
 | `tests/test_manual.py` | The hand-written version and the framework version give the same result |
 | `tests/test_fixed_findings.py` | Pins the fix of every finding that can be checked |
 

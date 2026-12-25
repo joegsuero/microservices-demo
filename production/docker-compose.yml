@@ -328,10 +328,31 @@ services:
 
   relay:
     <<: *marketplace
-    command: python -m marketplace.orders.relay
+    command: remote relay marketplace.orders.domain:outbox --app marketplace.orders.events:start
     environment:
       MARKETPLACE_CONFIG: /app/config/orders.toml
       OTEL_SERVICE_NAME: relay
+      MARKETPLACE_REDIS_URL_FILE: /run/secrets/redis-url
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      MARKETPLACE_CHAOS: ${MARKETPLACE_CHAOS:-0}
+      MARKETPLACE_DB_HOST: postgres
+      MARKETPLACE_DB_NAME: orders
+      MARKETPLACE_DB_USER: orders
+      MARKETPLACE_DB_PASSWORD_FILE: /run/secrets/db-orders
+    secrets:
+      - db-orders
+      - redis-url
+    depends_on:
+      redis: {condition: service_healthy}
+      jaeger: {condition: service_started}
+      migrate-orders: {condition: service_completed_successfully}
+
+  reconciler:
+    <<: *marketplace
+    command: python -m marketplace.orders.reconcile
+    environment:
+      MARKETPLACE_CONFIG: /app/config/orders.toml
+      OTEL_SERVICE_NAME: reconciler
       MARKETPLACE_REDIS_URL_FILE: /run/secrets/redis-url
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
       MARKETPLACE_CHAOS: ${MARKETPLACE_CHAOS:-0}
