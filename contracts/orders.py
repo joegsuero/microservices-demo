@@ -38,7 +38,9 @@ class Orders:
         customer: str = Field(max_length=80, filterable=True)
         # A message is not filtered by its contents: "orders with product 7"
         # is no longer a contract filter.
-        lines: list[Line] = Field(min_items=1)
+        # At most what the inventory reserves in one batch: that is what makes an
+        # order's reservation all or none.
+        lines: list[Line] = Field(min_items=1, max_items=50)
         items: list[LineItem] = Field(read_only=True)
         total: Decimal = Field(read_only=True, orderable=True)
         status: Literal['confirmed', 'cancelled'] = Field(read_only=True, initial='confirmed',

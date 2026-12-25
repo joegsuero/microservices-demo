@@ -40,11 +40,13 @@ class Inventory:
         # Inventory knows what each order holds, so an order gives back or takes out
         # exactly what it set aside, and an undo of a reservation that never
         # happened releases nothing of anybody else's.
-        @action(errors=[OutOfStock])
+        #
+        # `batch=`: every line of an order in one request, all of them or none.
+        @action(errors=[OutOfStock], batch=50)
         def reserve(self, quantity: Units, order: Reference) -> Stock: ...
 
-        @action()
+        @action(batch=50)
         def release(self, order: Reference) -> Stock: ...
 
-        @action()
+        @action(batch=50)
         def confirm(self, order: Reference) -> Stock: ...

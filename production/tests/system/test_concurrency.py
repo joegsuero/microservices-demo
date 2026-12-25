@@ -26,6 +26,23 @@ def test_never_sells_more_than_there_is(api: Api):
     assert stock('LADD-009') == (5, 5)
 
 
+def test_orders_with_the_same_products_the_other_way_round_do_not_block_each_other(api: Api):
+    """Each order holds its rows until its last line: taken in the order they were
+    asked for, two like these would wait for each other and Postgres fail one."""
+    set_stock('HOSE-004', 100)
+    set_stock('LADD-009', 100)
+    lines = [(product('HOSE-004'), 1), (product('LADD-009'), 1)]
+    with ThreadPoolExecutor(16) as threads:
+        responses = list(threads.map(
+            lambda n: api.order(lines if n % 2 else lines[::-1]), range(32)))
+    codes = [r.status_code for r in responses]
+    # A 409: the rows kept changing until its attempts ran out (P-15).
+    assert set(codes) <= {201, 409}, [r.text for r in responses if r.status_code >= 500]
+    made = codes.count(201)
+    assert made >= 8, codes
+    assert (stock('HOSE-004'), stock('LADD-009')) == ((100, made), (100, made))
+
+
 def test_the_same_key_at_once_is_a_single_order(api: Api):
     """The app retries while the first is still running: one order, one charge, one reservation."""
     set_stock('PRUN-005', 18)

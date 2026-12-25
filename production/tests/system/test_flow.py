@@ -78,6 +78,17 @@ def test_full_order_with_charge_email_and_cancellation(api: Api):
     wait_for(lambda: f'Order {order["id"]} cancelled' in emails_to(email))
 
 
+def test_an_order_with_one_line_without_stock_reserves_none(api: Api):
+    """Every line goes in one request, and the answer names the product, not its place."""
+    set_stock('HOSE-004', 12)
+    set_stock('LADD-009', 1)
+    r = api.order([(product('HOSE-004'), 2), (product('LADD-009'), 2)])
+    assert r.status_code == 409, r.text
+    assert r.json() == {'detail': 'only 1 of LADD-009 left', 'code': 'out_of_stock',
+                        'data': {'sku': 'LADD-009', 'available': 1}}
+    assert (stock('HOSE-004'), stock('LADD-009')) == ((12, 0), (1, 0))
+
+
 def test_an_order_already_shipped_is_not_cancelled(api: Api):
     oid = api.order([(product('BULB-008'), 1)]).json()['id']
     sql('orders', f"update orders set status = 'shipped' where id = {oid}")

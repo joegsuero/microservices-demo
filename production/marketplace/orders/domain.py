@@ -17,6 +17,7 @@ from remote_framework.sqlalchemy_store import table_for
 
 from marketplace.common import db
 from marketplace.contracts import Accounts, Catalog, Inventory, Orders, Payments
+from marketplace.contracts.inventory import OutOfStock
 from marketplace.contracts.orders import OrderClosed
 
 logger = logging.getLogger('orders')
@@ -92,13 +93,18 @@ def _no_order(ref, **_) -> bool:
     return _charge_of(ref) is None
 
 
-@undo_step('release-stock', still_needed=_no_order)
-def release_stock(ref, sku, key):
+@undo_step('release-order-stock', still_needed=_no_order)
+def release_stock(ref, skus, key):
     # Safe if the reservation never happened: inventory knows what the order holds.
     # With an order written, this was a second create of the same purchase, and
     # what is reserved is that order's.
     if _no_order(ref):
-        inventory().Stock.release(sku, order=ref, idempotency_key=key)
+        inventory().Stock.bulk_release(_of(ref, skus), idempotency_key=key)
+
+
+def _of(ref, skus):
+    """What `bulk_release` and `bulk_confirm` take for the stock of one order."""
+    return [{'sku': sku, 'order': ref} for sku in skus]
 
 
 @undo_step('refund-charge', still_needed=_no_order)
@@ -148,11 +154,19 @@ def on_create(values):
              for line in lines for p in [products[line['product']]]]
     total = sum(i['subtotal'] for i in items)
 
-    for i in items:
-        undo_later('release-stock', ref=ref, sku=i['sku'],
-                   key=attempt_key(f'release-{i["sku"]}'))
-        inventory().Stock.reserve(i['sku'], quantity=i['quantity'], order=ref,
-                                  idempotency_key=attempt_key(f'reserve-{i["sku"]}'))
+    # One request, and every line of it or none. The undo is still recorded: an
+    # answer that never arrived may have been a yes.
+    undo_later('release-order-stock', ref=ref, skus=[i['sku'] for i in items],
+               key=attempt_key('release'))
+    try:
+        inventory().Stock.bulk_reserve(
+            [{'sku': i['sku'], 'quantity': i['quantity'], 'order': ref} for i in items],
+            idempotency_key=attempt_key('reserve'))
+    except OutOfStock as refused:
+        # The batch says which of its records refused ("record 1: ..."); whoever
+        # buys knows the product and not that number.
+        raise OutOfStock(f'only {refused.available} of {refused.sku} left',
+                         sku=refused.sku, available=refused.available) from None
     undo_later('refund-charge', ref=ref, key=attempt_key('refund'))
     charge = payments().Charge.create(order=ref, customer=values['customer'], amount=total,
                                       currency=currencies.pop(),
@@ -195,9 +209,8 @@ def cancel(record, reason=''):
     # It may run more than once (if the record changed between reading and
     # writing, the framework repeats it): that's why each step carries its key.
     payments().Charge.refund(record['charge'], idempotency_key=f'{ref}-refund')
-    for i in record['items']:
-        inventory().Stock.release(i['sku'], order=ref,
-                                  idempotency_key=f'{ref}-release-{i["sku"]}')
+    inventory().Stock.bulk_release(_of(ref, [i['sku'] for i in record['items']]),
+                                   idempotency_key=f'{ref}-release')
     _publish('order_cancelled', reference=ref)
     return {'status': 'cancelled', 'cancel_reason': reason}
 
@@ -209,9 +222,8 @@ def ship(record):
         raise OrderClosed(f'an order that is {record["status"]} cannot be shipped',
                           state=record['status'])
     ref = record['reference']
-    for i in record['items']:
-        inventory().Stock.confirm(i['sku'], order=ref,
-                                  idempotency_key=f'{ref}-confirm-{i["sku"]}')
+    inventory().Stock.bulk_confirm(_of(ref, [i['sku'] for i in record['items']]),
+                                   idempotency_key=f'{ref}-confirm')
     return {'status': 'shipped'}
 
 

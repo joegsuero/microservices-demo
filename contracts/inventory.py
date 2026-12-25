@@ -32,8 +32,10 @@ class Inventory:
         # passes `idempotency_key=` and the server answers the repeat without
         # reserving again. A caller catches `OutOfStock` as this same class, with
         # `error.available`, over HTTP and over gRPC.
-        @action(errors=[OutOfStock])
+        #
+        # `batch=`: the lines of an order go in one request, reserved all or none.
+        @action(errors=[OutOfStock], batch=50)
         def reserve(self, quantity: Annotated[int, Field(ge=1)]) -> 'Stock': ...
 
-        @action()
+        @action(batch=50)
         def release(self, quantity: Annotated[int, Field(ge=1)]) -> 'Stock': ...
