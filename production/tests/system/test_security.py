@@ -8,15 +8,8 @@ container could do.
 from __future__ import annotations
 
 import json
-import textwrap
 
-from conftest import Api, compose, product
-
-
-def _in(service: str, code: str) -> dict:
-    output = compose('exec', '-T', service, 'python', '-c', textwrap.dedent(code))
-    return json.loads(output.strip().splitlines()[-1])
-
+from conftest import Api, compose, product, run_in
 
 SIGN = '''
 import json, os, requests, time
@@ -28,7 +21,7 @@ def signer(secret, key_id):
 
 
 def test_a_signed_request_cannot_be_replayed():
-    r = _in('gateway', SIGN + '''
+    r = run_in('gateway', SIGN + '''
 f = signer('/run/secrets/signing-gateway-catalog', 'gateway')
 req = requests.Request('GET', 'http://catalog:8000/api/v1/products/').prepare()
 f(req)
@@ -40,7 +33,7 @@ print(json.dumps([a, b]))
 
 
 def test_no_signature_or_another_pairs_key_401():
-    r = _in('gateway', SIGN + '''
+    r = run_in('gateway', SIGN + '''
 unsigned = s.get('http://catalog:8000/api/v1/products/').status_code
 # The gateway->accounts key isn't valid for catalog, even with the same key id.
 f = signer('/run/secrets/signing-gateway-accounts', 'gateway')
@@ -53,7 +46,7 @@ print(json.dumps([unsigned, other]))
 
 def test_the_contract_decides_who_may_do_what():
     """notifications may read orders, not create them; the gateway can't charge."""
-    r = _in('notifications', '''
+    r = run_in('notifications', '''
 import json
 from marketplace.common.config import configure_service
 configure_service('notifications')
@@ -71,7 +64,7 @@ except Exception as e:
 
 def test_a_callers_x_user_id_is_not_trusted():
     """A service that sends `X-User-Id: 1` doesn't get to pose as customer 1."""
-    r = _in('gateway', SIGN + '''
+    r = run_in('gateway', SIGN + '''
 f = signer('/run/secrets/signing-gateway-orders', 'gateway')
 req = requests.Request('GET', 'http://orders:8000/api/v1/orders/?customer=999999',
                        headers={'X-User-Id': '1'}).prepare(); f(req)

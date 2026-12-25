@@ -72,7 +72,7 @@ def shop(monkeypatch):
         monkeypatch.setattr(orders, name, service.client)
 
     with fake(Orders, caller='gateway', hooks=orders.HOOKS, actions=orders.ACTIONS) as served:
-        monkeypatch.setattr(orders, '_publish', lambda *args, **data: None)
+        orders.outbox.in_memory.clear()
         monkeypatch.setattr(orders, '_charge_of', lambda ref: next(
             (o['charge'] for o in served.Order.store.records() if o['reference'] == ref), None))
         stock = services['inventory']
@@ -82,6 +82,7 @@ def shop(monkeypatch):
                 reference='ref-00000001', customer=1,
                 lines=[{'product': SKUS.index(sku.replace('_', '-')) + 1, 'quantity': n}
                        for sku, n in quantities.items()]),
+            events=lambda: [(e.type, e.data) for e in orders.outbox.in_memory],
             asked=lambda: [call.path.rsplit('/v1/stocks/', 1)[1] for call in stock.calls],
             reserved=lambda: [s['reserved'] for s in stock.Stock.store.records()],
             left=lambda: [s['quantity'] for s in stock.Stock.store.records()])
@@ -95,6 +96,18 @@ def test_the_lines_of_an_order_are_reserved_in_one_request(shop):
     shop.order.cancel(order.id)
     assert shop.asked() == ['_batch_reserve/', '_batch_release/']
     assert shop.reserved() == [0, 0, 0]
+
+
+def test_each_event_is_written_with_its_order(shop):
+    order = shop.buy(HOSE_004=1)
+    shop.order.cancel(order.id)
+    data = {'order': order.id, 'reference': 'ref-00000001'}
+    assert shop.events() == [('order_confirmed', data), ('order_cancelled', data)]
+
+    shop.limit.charge = 0
+    with pytest.raises(CardDeclined):
+        shop.buy(HOSE_004=1)
+    assert len(shop.events()) == 2
 
 
 def test_one_line_without_stock_reserves_none_and_says_which_product(shop):

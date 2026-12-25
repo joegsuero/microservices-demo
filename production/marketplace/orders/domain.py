@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from datetime import datetime, timedelta, timezone
 
 import sqlalchemy as sa
-from remote_framework import attempt_key, with_the_write
-from remote_framework.concurrency import capture
+from remote_framework import attempt_key
 from remote_framework.exceptions import RemoteNotFound
 from remote_framework.flask import remote_client
 from remote_framework.handler import InvalidInput
+from remote_framework.outbox import SQLAlchemyOutbox, outbox_table
 from remote_framework.saga import undo_later, undo_step
 from remote_framework.sqlalchemy_store import table_for
 
@@ -19,6 +18,8 @@ from marketplace.common import db
 from marketplace.contracts import Accounts, Catalog, Inventory, Orders, Payments
 from marketplace.contracts.inventory import OutOfStock
 from marketplace.contracts.orders import OrderClosed
+
+from .events import publish
 
 logger = logging.getLogger('orders')
 
@@ -28,34 +29,11 @@ metadata = sa.MetaData()
 orders = table_for(Orders.Order, metadata, unique=['reference'],
                    types={'total': sa.Numeric(12, 2)})
 
-#: Outbox (the outbox pattern): the event is written in the same transaction
-#: as the order, and `relay.py` publishes it afterwards. Without it, a saved
-#: order whose publication fails is never notified, and a publication made
-#: before saving notifies an order that doesn't exist.
-outbox = sa.Table(
-    'outbox_events', metadata,
-    sa.Column('id', sa.Integer, primary_key=True, autoincrement=True),
-    sa.Column('type', sa.String(40), nullable=False),
-    sa.Column('data', sa.JSON, nullable=False),
-    sa.Column('created', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('published', sa.DateTime(timezone=True), nullable=True, index=True),
-)
-
-
-def _now():
-    return datetime.now(timezone.utc)
-
-
-def _publish(type_: str, **data) -> None:
-    """Leaves the event in the outbox, in the transaction that writes the order."""
-    # The request's deadline stays behind: the email is sent long after it.
-    context = capture(deadline=False)
-
-    def step(order, connection):
-        connection.execute(sa.insert(outbox).values(
-            type=type_, created=_now(),
-            data=dict(data, order=order['id'], context=context)))
-    with_the_write(step)
+#: The events, each in the same transaction as the order it tells of; `remote relay`
+#: takes them to Redis afterwards. Without it, a saved order whose publication fails is
+#: never notified, and a publication made before saving notifies an order that doesn't
+#: exist.
+outbox = SQLAlchemyOutbox(outbox_table(metadata), db.engine, send=publish)
 
 
 # --- the clients: the Flask app's (RemoteFramework), one per service -----------------
@@ -80,7 +58,7 @@ def payments():
 #
 # Each step on another service records its undo before it is taken. If the
 # create fails, the framework runs what was recorded, last first; if this
-# process dies halfway, the record waits in Redis and the relay runs it.
+# process dies halfway, the record waits in Redis and the reconciler runs it.
 
 def _charge_of(ref) -> int | None:
     """The charge of the order written with this reference, or None without an order."""
@@ -171,9 +149,9 @@ def on_create(values):
     charge = payments().Charge.create(order=ref, customer=values['customer'], amount=total,
                                       currency=currencies.pop(),
                                       idempotency_key=attempt_key('charge'))
-    _publish('order_confirmed', reference=ref)
+    outbox.add('order_confirmed', lambda order: {'order': order['id'], 'reference': ref})
     yield dict(values, items=items, total=total, currency=charge.currency, charge=charge.id,
-               created=_now())
+               created=datetime.now(timezone.utc))
     logger.info('order confirmed', extra={'data': {'reference': ref, 'total': str(total)}})
 
 
@@ -181,7 +159,7 @@ def reconcile_charges(connection, seconds: float = 120) -> int:
     """Refunds the authorized charges that are not of an order, or of a cancelled one.
 
     What no undo can see: a charge that payments finishes after its undo
-    looked for it and found none. The relay runs it every minute.
+    looked for it and found none. The reconciler runs it every minute.
     """
     cutoff = datetime.now(timezone.utc) - timedelta(seconds=seconds)
     kept = set(connection.scalars(
@@ -211,7 +189,7 @@ def cancel(record, reason=''):
     payments().Charge.refund(record['charge'], idempotency_key=f'{ref}-refund')
     inventory().Stock.bulk_release(_of(ref, [i['sku'] for i in record['items']]),
                                    idempotency_key=f'{ref}-release')
-    _publish('order_cancelled', reference=ref)
+    outbox.add('order_cancelled', {'order': record['id'], 'reference': ref})
     return {'status': 'cancelled', 'cancel_reason': reason}
 
 
@@ -229,16 +207,3 @@ def ship(record):
 
 HOOKS = {'Order': {'create': on_create}}
 ACTIONS = {'Order': {'cancel': cancel, 'ship': ship}}
-
-
-def publish_pending(connection, send, batch: int = 100) -> int:
-    """Publishes events from the outbox; marks them published in the same transaction."""
-    rows = connection.execute(
-        sa.select(outbox).where(outbox.c.published.is_(None)).order_by(outbox.c.id)
-        .limit(batch).with_for_update(skip_locked=True)).all()
-    for row in rows:
-        send(json.dumps({'id': row.id, 'type': row.type, 'data': row.data},
-                        default=str))
-        connection.execute(sa.update(outbox).where(outbox.c.id == row.id)
-                           .values(published=_now()))
-    return len(rows)
