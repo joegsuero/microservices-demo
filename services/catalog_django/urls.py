@@ -47,8 +47,8 @@ def health(request):
 
 
 urlpatterns = [
-    path('api/', include(serve(Catalog, Category=Category.objects.all(),
-                               Product=Product.objects.all()))),
+    path('api/', include(serve(Catalog, Category=Category.objects,
+                               Product=Product.objects))),
     path('reports/low-stock/', low_stock),
     path('reports/low-stock-orm/', low_stock_orm),
     path('health', health),

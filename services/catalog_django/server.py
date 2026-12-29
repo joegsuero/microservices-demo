@@ -46,8 +46,8 @@ def start_grpc():
     spec = contract_of(Catalog)
     return grpc_server(
         Catalog,
-        {'Category': DjangoStore(spec.resource('Category'), Category.objects.all()),
-         'Product': DjangoStore(spec.resource('Product'), Product.objects.all())},
+        {'Category': DjangoStore(spec.resource('Category'), Category.objects),
+         'Product': DjangoStore(spec.resource('Product'), Product.objects)},
         f'0.0.0.0:{topology.port("catalog", "grpc")}',
         authenticate=signed(keys=topology.incoming_keys('catalog')))
 
