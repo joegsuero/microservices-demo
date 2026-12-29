@@ -15,7 +15,11 @@ import pytest
 import requests
 from remote_framework.client import backend_for, client
 from remote_framework.config import ServiceSettings, service_settings
-from remote_framework.exceptions import InvalidFilter, RemoteAuthenticationError
+from remote_framework.exceptions import (
+    InvalidFilter,
+    RemoteAuthenticationError,
+    RemoteValidationError,
+)
 
 from common import topology
 from common.connection import connect
@@ -178,6 +182,20 @@ def test_http_and_grpc_return_the_same_records_from_each_service(mesh):
         over_http = [r.as_dict() for r in query(_direct(contract, 'http'))]
         over_grpc = [r.as_dict() for r in query(_direct(contract, 'grpc'))]
         assert over_http == over_grpc and over_http
+
+
+def test_what_the_catalog_cannot_store_is_refused_and_its_list_still_opens(mesh):
+    # The contract sets no ceiling to a price; the column holds 10 digits, 2 of them
+    # decimals. SQLite stores a longer one, and then no page with it can be read.
+    catalog = _direct(Catalog, mesh.transport)
+    before = [p.id for p in catalog.Product.objects.all()]
+    good = {'sku': 'LAMP-99', 'name': 'Desk lamp', 'price': Decimal('9.50'), 'category': 1}
+    for wrong in ({'price': Decimal('1000000000000')}, {'price': Decimal('9.505')},
+                  {'category': 999}):
+        with pytest.raises(RemoteValidationError) as error:
+            catalog.Product.create(**{**good, **wrong})
+        assert set(error.value.error_dict) == set(wrong)
+    assert [p.id for p in catalog.Product.objects.all()] == before
 
 
 def test_a_filter_the_contract_does_not_declare_never_reaches_the_network(mesh):
