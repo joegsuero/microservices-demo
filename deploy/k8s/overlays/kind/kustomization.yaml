@@ -1,0 +1,30 @@
+# A cluster on your computer (deploy/kind/up.sh): Postgres is a pod, and the API, the traces
+# and the emails are at the ports that compose uses.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: marketplace
+resources:
+  - ../../base
+  - postgres.yaml
+configMapGenerator:
+  - name: marketplace
+    behavior: merge
+    literals: [MARKETPLACE_CHAOS=1]     # the system tests inject faults
+  - name: postgres-init
+    files: [admin.sh]
+generatorOptions:
+  disableNameSuffixHash: true
+  labels: {tier: infra}
+patches:
+  - target: {kind: Service, name: gateway}
+    patch: |
+      - {op: add, path: /spec/type, value: NodePort}
+      - {op: add, path: /spec/ports/0/nodePort, value: 30080}
+  - target: {kind: Service, name: mailpit}
+    patch: |
+      - {op: add, path: /spec/type, value: NodePort}
+      - {op: add, path: /spec/ports/0/nodePort, value: 30025}
+  - target: {kind: Service, name: jaeger}
+    patch: |
+      - {op: add, path: /spec/type, value: NodePort}
+      - {op: add, path: /spec/ports/0/nodePort, value: 30686}

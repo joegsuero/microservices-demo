@@ -1,0 +1,49 @@
+# The services ask for `postgres` in every cluster. Here that name is the RDS instance:
+# roll-out.sh writes its address in place of RDS_ADDRESS.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels: {app: postgres, tier: infra}
+spec:
+  type: ExternalName
+  externalName: RDS_ADDRESS
+---
+# A psql to look inside: RDS is only reachable from the cluster.
+#   kubectl -n marketplace exec -it deploy/postgres -- psql -d orders
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  labels: {app: postgres, tier: infra}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: postgres}
+  template:
+    metadata:
+      labels: {app: postgres, tier: infra}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: psql
+          image: postgres:16-alpine
+          command: [sleep, infinity]
+          env:
+            - {name: PGHOST, value: postgres}
+            - {name: PGUSER, value: marketplace_admin}
+            - {name: PGSSLMODE, value: require}
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: {name: db-admin, key: db-admin}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
