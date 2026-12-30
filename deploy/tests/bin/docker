@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""`docker compose`, as the system tests use it, over kubectl.
+
+production/tests/system looks inside the stack, and stops and starts parts of it, with
+`docker compose`. With this directory first in PATH, the same tests run against a cluster:
+
+    PATH="$PWD/deploy/tests/bin:$PATH" pytest production/tests/system -q
+
+It knows the subcommands those tests use and refuses the others. MARKETPLACE_CONTEXT is the
+kubectl context (kind-marketplace if there is none).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+
+KUBECTL = ['kubectl', '--context', os.environ.get('MARKETPLACE_CONTEXT', 'kind-marketplace'),
+           '-n', 'marketplace']
+
+
+def kubectl(*args: str) -> None:
+    subprocess.run([*KUBECTL, *args], check=True, stdout=subprocess.DEVNULL)
+
+
+def scale(services: list[str], replicas: int) -> None:
+    kubectl('scale', f'--replicas={replicas}', *(f'deployment/{s}' for s in services))
+
+
+def stop(services: list[str]) -> None:
+    scale(services, 0)
+    gone(services)
+
+
+def kill(services: list[str]) -> None:
+    """With no time to finish, as `docker compose kill`."""
+    scale(services, 0)
+    for s in services:
+        kubectl('delete', 'pod', '-l', f'app={s}', '--force', '--grace-period=0')
+    gone(services)
+
+
+def gone(services: list[str]) -> None:
+    for s in services:
+        kubectl('wait', '--for=delete', 'pod', '-l', f'app={s}', '--timeout=60s')
+
+
+def start(services: list[str]) -> None:
+    scale(services, 1)
+    for s in services:
+        kubectl('rollout', 'status', f'deployment/{s}', '--timeout=90s')
+
+
+def execute(args: list[str]) -> None:
+    args = [a for a in args if a != '-T']
+    service, command = args[0], args[1:]
+    if service == 'postgres':     # the superuser of compose; here, the one that made the databases
+        command = ['marketplace_admin' if a == 'admin' else a for a in command]
+    os.execvp('kubectl', [*KUBECTL, 'exec', '-i', f'deployment/{service}', '--', *command])
+
+
+def logs(args: list[str]) -> None:
+    """Only `logs <service> --since <time> --no-log-prefix`."""
+    service, since = args[0], args[args.index('--since') + 1]
+    os.execvp('kubectl', [*KUBECTL, 'logs', f'deployment/{service}', f'--since={since}'])
+
+
+def ps(args: list[str]) -> None:
+    """Only `ps --format {{.Health}} <service>`."""
+    raw = subprocess.run([*KUBECTL, 'get', 'deployment', args[-1], '-o', 'json'], check=True,
+                         capture_output=True, text=True).stdout
+    deployment = json.loads(raw)
+    wanted, status = deployment['spec']['replicas'], deployment['status']
+    print('healthy' if wanted and status.get('readyReplicas') == wanted else 'unhealthy')
+
+
+COMMANDS = {'exec': execute, 'stop': stop, 'kill': kill, 'start': start, 'logs': logs, 'ps': ps}
+
+if __name__ == '__main__':
+    if sys.argv[1:2] != ['compose'] or sys.argv[2] not in COMMANDS:
+        sys.exit(f'only for the system tests, and not `docker {" ".join(sys.argv[1:])}`')
+    COMMANDS[sys.argv[2]](sys.argv[3:])

@@ -1,0 +1,61 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres
+  labels: {app: postgres, tier: infra}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 2Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  labels: {app: postgres, tier: infra}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: postgres}
+  template:
+    metadata:
+      labels: {app: postgres, tier: infra}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          env:
+            - {name: POSTGRES_PASSWORD_FILE, value: /run/secrets/db-admin}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pg}
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            # Over the network: while it starts for the first time it only listens on its socket.
+            exec: {command: [pg_isready, -h, 127.0.0.1]}
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d}
+            - {name: secrets, mountPath: /run/secrets, readOnly: true}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: postgres}
+        - name: init
+          configMap: {name: postgres-init}
+        - name: secrets
+          secret: {secretName: db-admin}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels: {app: postgres, tier: infra}
+spec:
+  selector: {app: postgres}
+  ports:
+    - {port: 5432}

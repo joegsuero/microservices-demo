@@ -82,48 +82,62 @@ def handle(event: dict) -> None:
                                                   'order': order.id}})
 
 
+def _process(r: redis.Redis, raw: bytes, stop: threading.Event) -> None:
+    """One event: its email, and out of the "in progress" list. If Redis fails halfway the
+    event stays in that list, and is taken from there when Redis is back."""
+    event = json.loads(raw)
+    done = f'marketplace:notified:{event["id"]}'
+    try:
+        if not r.exists(done):
+            handle(event)
+            r.set(done, 1, ex=7 * 24 * 3600)
+    except redis.RedisError:
+        raise       # nothing is wrong with the event
+    except RemoteRateLimited as error:
+        # Not a failure of the event: it is this worker going too fast. The event
+        # goes back uncounted, and the worker waits what the service asked for.
+        r.rpush(QUEUE, raw)
+        stop.wait(min(error.retry_after or 1.0, 5.0))
+    except (RemoteModelException, OSError) as error:
+        event['attempts'] = event.get('attempts', 0) + 1
+        target = DEAD if event['attempts'] >= ATTEMPTS else QUEUE
+        logger.warning('event failed', extra={'data': {
+            'event': event['id'], 'attempts': event['attempts'],
+            'error': type(error).__name__}})
+        r.lpush(target, json.dumps(event))
+    except Exception:
+        logger.exception('invalid event', extra={'data': {'event': event.get('id')}})
+        r.lpush(DEAD, raw)
+    r.lrem(IN_PROGRESS, 1, raw)
+
+
+def run(r: redis.Redis, stop: threading.Event) -> None:
+    """Event after event until `stop`. Without Redis it waits for it: dying would only hand
+    the wait to whoever restarts it, and Kubernetes takes longer each time."""
+    left_over = True
+    while not stop.is_set():
+        try:
+            # What was left half done, by a previous life or by Redis going away, goes
+            # back to the queue.
+            while left_over and r.lmove(IN_PROGRESS, QUEUE, 'RIGHT', 'LEFT'):
+                pass
+            left_over = False
+            raw = r.blmove(QUEUE, IN_PROGRESS, 2, 'RIGHT', 'LEFT')
+            if raw is not None:
+                _process(r, raw, stop)
+        except redis.RedisError:
+            logger.exception('redis not responding')
+            left_over = True
+            stop.wait(1.0)
+
+
 def main() -> None:
     configure_service('notifications')
-    r = _redis()
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
-    # Whatever a previous life left half done goes back to the queue.
-    while r.lmove(IN_PROGRESS, QUEUE, 'RIGHT', 'LEFT'):
-        pass
     logger.info('notifications running')
-    while not stop.is_set():
-        try:
-            raw = r.blmove(QUEUE, IN_PROGRESS, 2, 'RIGHT', 'LEFT')
-        except redis.RedisError:
-            logger.exception('redis not responding')
-            stop.wait(1.0)
-            continue
-        if raw is None:
-            continue
-        event = json.loads(raw)
-        done = f'marketplace:notified:{event["id"]}'
-        try:
-            if not r.exists(done):
-                handle(event)
-                r.set(done, 1, ex=7 * 24 * 3600)
-        except RemoteRateLimited as error:
-            # Not a failure of the event: it is this worker going too fast. The event
-            # goes back uncounted, and the worker waits what the service asked for.
-            r.rpush(QUEUE, raw)
-            stop.wait(min(error.retry_after or 1.0, 5.0))
-        except (RemoteModelException, OSError) as error:
-            event['attempts'] = event.get('attempts', 0) + 1
-            target = DEAD if event['attempts'] >= ATTEMPTS else QUEUE
-            logger.warning('event failed', extra={'data': {
-                'event': event['id'], 'attempts': event['attempts'],
-                'error': type(error).__name__}})
-            r.lpush(target, json.dumps(event))
-        except Exception:
-            logger.exception('invalid event', extra={'data': {'event': event.get('id')}})
-            r.lpush(DEAD, raw)
-        r.lrem(IN_PROGRESS, 1, raw)
-
+    run(_redis(), stop)
 
 if __name__ == '__main__':
     main()

@@ -1,0 +1,210 @@
+# What the services need around them, the same in every cluster: Redis, the traces, a
+# mailbox for the emails, and the databases of each service. Postgres itself is the overlay's.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: databases
+  labels: {app: databases, tier: job}
+spec:
+  backoffLimit: 4
+  template:
+    metadata:
+      labels: {app: databases, tier: job}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: databases
+          image: postgres:16-alpine
+          command: [sh, /scripts/databases.sh]
+          env:
+            - {name: PGHOST, value: postgres}
+            - {name: PGUSER, value: marketplace_admin}
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts}
+            - {name: secrets, mountPath: /run/secrets, readOnly: true}
+      volumes:
+        - name: scripts
+          configMap: {name: databases}
+        - name: secrets
+          secret: {secretName: databases}
+---
+# Nonces, idempotency keys, the queue and the journal of undos: it has to outlive its pod.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redis
+  labels: {app: redis, tier: infra}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 1Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  labels: {app: redis, tier: infra}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}      # two at once would write to the same files
+  selector:
+    matchLabels: {app: redis}
+  template:
+    metadata:
+      labels: {app: redis, tier: infra}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          command:
+            - sh
+            - -c
+            - exec redis-server --requirepass "$(cat /run/secrets/redis-password)" --appendonly yes --dir /data
+          ports:
+            - containerPort: 6379
+          readinessProbe:
+            exec:
+              command: [sh, -c, 'redis-cli -a "$(cat /run/secrets/redis-password)" --no-auth-warning ping | grep -q PONG']
+            periodSeconds: 3
+            timeoutSeconds: 3
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: secrets, mountPath: /run/secrets, readOnly: true}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: redis}
+        - name: secrets
+          secret: {secretName: redis}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  labels: {app: redis, tier: infra}
+spec:
+  selector: {app: redis}
+  ports:
+    - {port: 6379}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jaeger
+  labels: {app: jaeger, tier: infra}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: jaeger}
+  template:
+    metadata:
+      labels: {app: jaeger, tier: infra}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: jaeger
+          image: jaegertracing/all-in-one:latest
+          env:
+            - {name: COLLECTOR_OTLP_ENABLED, value: "true"}
+            - {name: MEMORY_MAX_TRACES, value: "5000"}
+          ports:
+            - containerPort: 16686
+            - containerPort: 4317
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jaeger
+  labels: {app: jaeger, tier: infra}
+spec:
+  selector: {app: jaeger}
+  ports:
+    - {name: ui, port: 16686}
+    - {name: otlp, port: 4317}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mailpit
+  labels: {app: mailpit, tier: infra}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: mailpit}
+  template:
+    metadata:
+      labels: {app: mailpit, tier: infra}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false     # MAILPIT_PORT is a setting it would not understand
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: mailpit
+          image: axllent/mailpit:latest
+          ports:
+            - containerPort: 8025
+            - containerPort: 1025
+          readinessProbe:
+            tcpSocket: {port: 8025}
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailpit
+  labels: {app: mailpit, tier: infra}
+spec:
+  selector: {app: mailpit}
+  ports:
+    - {name: web, port: 8025}
+    - {name: smtp, port: 1025}

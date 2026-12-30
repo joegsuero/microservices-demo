@@ -1,0 +1,62 @@
+name: deploy
+
+# Nothing here touches a cloud: the cluster is one inside the runner.
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  kubernetes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: The manifests are what the script writes
+        run: python deploy/k8s/render.py --check
+      - name: Versions
+        run: kind version && kubectl version --client
+      - name: Start the marketplace in the cluster
+        run: deploy/kind/up.sh
+      - name: Test dependencies
+        run: pip install -r production/requirements.txt pytest pytest-timeout requests
+      - name: The system tests of compose, against the cluster
+        run: PATH="$PWD/deploy/tests/bin:$PATH" pytest production/tests/system -q -rs
+      - name: A second roll-out changes nothing that breaks it
+        run: |
+          CONTEXT=kind-marketplace deploy/k8s/roll-out.sh kind
+          curl -fsS http://127.0.0.1:8080/health/ready
+      - name: Memory in use
+        if: always()
+        run: |
+          for d in $(kubectl -n marketplace get deployments -o name); do
+            printf '%s ' "$d"
+            kubectl -n marketplace exec "$d" -- cat /sys/fs/cgroup/memory.current || true
+          done
+      - name: What happened
+        if: failure()
+        run: |
+          kubectl -n marketplace get pods -o wide
+          kubectl -n marketplace get events --sort-by=.lastTimestamp | tail -40
+          kubectl -n marketplace logs -l tier=app --all-containers --prefix --tail=60
+
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.11"
+      - run: terraform fmt -check -recursive -diff deploy/aws
+      # Checks types and references against the AWS provider. It asks AWS nothing, so whether
+      # AWS accepts it is only known by running up.sh.
+      - run: terraform -chdir=deploy/aws init -backend=false -input=false
+      - run: terraform -chdir=deploy/aws validate
+      - name: The manifests for AWS render
+        run: kubectl kustomize deploy/k8s/overlays/aws > /dev/null
+      - name: The scripts parse
+        run: shellcheck deploy/k8s/roll-out.sh deploy/kind/up.sh deploy/aws/*.sh deploy/k8s/base/databases.sh
